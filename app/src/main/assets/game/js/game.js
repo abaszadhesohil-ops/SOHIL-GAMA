@@ -1196,9 +1196,14 @@
       player.moving = curSpd > 0.25 && !player.hidden;
 
       if (curSpd > 0.04 && !player.hidden) {
-        player.x += player.vx * dt;
-        player.z += player.vz * dt;
-        window.Math3D.resolveCircleAABB(player, 0.36, player.crouch ? 1.15 : 1.72, level.colliders);
+        window.Math3D.moveCircleAABB(
+          player,
+          player.vx * dt,
+          player.vz * dt,
+          0.36,
+          player.crouch ? 1.15 : 1.72,
+          level.colliders
+        );
       }
 
       if (player.moving) {
