@@ -14,6 +14,16 @@
   <div id="fx-scanlines"></div>
   <div id="fx-danger"></div>
   <div id="fx-hidden"><span>مخفی شده‌اید — آرام نفس بکشید</span></div>
+  <div id="fx-cutscene" class="cutscene-overlay hidden" dir="rtl">
+    <div class="cs-bar cs-bar-top"></div>
+    <div class="cs-bar cs-bar-bottom">
+      <div class="cs-caption">
+        <div id="cs-speaker" class="cs-speaker"></div>
+        <div id="cs-text" class="cs-text"></div>
+      </div>
+      <button id="cs-skip" class="btn-secondary small cs-skip-btn">رد کردن</button>
+    </div>
+  </div>
   <div id="fx-fade" class="hidden"></div>
 
   <!-- صفحه لودینگ سینمایی -->
@@ -152,10 +162,10 @@
       </div>
       <div class="credits-body">
         <p><strong>آخرین ایستگاه — THE LAST STATION</strong></p>
-        <p>داستان و کارگردانی فضا: ماجرای معمایی و ترسناک آراد در ۵ فصل و ۲ پایان کاملاً متفاوت.</p>
-        <p>موتور گرافیکی: WebGL اختصاصی با ۳۳ تکسچر رویه‌ای بهینه‌سازی‌شده، نگاشت نرمال (Normal Mapping)، مدل متالیک/زبری، سایه تماسی و بازتاب خیس (Fresnel).</p>
-        <p>فضاسازی ایرانی: کاشی‌کاری لعابی مترو، صندوق صدقه تعاملی، نقشه متروی تهران، تابلوی شهری و کیوسک شارژ بلیت.</p>
-        <p>سیستم صوتی: سنتز استریو سه‌بعدی با ریورب تونل واقعی، صدای قدم‌های جهت‌دار موجود فصل ۳، صدای سکه و ضربان قلب پویا.</p>
+        <p>داستان و کارگردانی فضا: ماجرای معمایی و ترسناک آراد در ۶ فصل به‌هم‌پیوسته، ۴ شخصیت تعاملی، میان‌پرده‌های درون‌موتوری و ۲ پایان کاملاً متفاوت.</p>
+        <p>موتور گرافیکی: WebGL اختصاصی با ۴۵ تکسچر رویه‌ای PBR، نگاشت نرمال (Normal Mapping)، سایه تماسی، مدل‌های چندبخشی واقعی و هیولای «سوژه ۰۹».</p>
+        <p>فضاسازی ایرانی: کاشی‌کاری لعابی مترو، خیابان بارانی و سوپرمارکت شبانه سپهر، صندوق صدقه تعاملی، نقشه متروی تهران و کیوسک شارژ بلیت.</p>
+        <p>سیستم صوتی: سنتز استریو سه‌بعدی با ریورب تونل، صدای باران و باد، گام‌های فلزی جهت‌دار سوژه ۰۹ و ضربان قلب پویا.</p>
       </div>
     </div>
   </section>
@@ -216,29 +226,92 @@
     <div class="intro-line"></div>
   </section>
 
-  <!-- موجودی (کوله‌پشتی) -->
+  <!-- کوله‌پشتی بقا (طراحی ثابت و پایدار با پس‌زمینه بافت برزنت و چرم) -->
   <section id="screen-inv" class="screen modal-bg hidden">
     <div class="panel-card inv-card">
+      <img src="img/backpack_bg.jpg" alt="" class="inv-bg-img" aria-hidden="true" />
+      <div class="inv-bg-veil" aria-hidden="true"></div>
+      <div class="inv-content">
+        <div class="puzzle-header inv-header">
+          <div>
+            <div class="puzzle-kicker">کوله‌پشتی و تجهیزات بقا</div>
+            <h2 class="puzzle-title" id="inv-title">کوله‌پشتی آراد</h2>
+          </div>
+          <div class="inv-header-right">
+            <span class="inv-cap-badge" id="inv-cap-badge">۰ / ۱۲</span>
+            <button class="icon-btn" id="inv-close" aria-label="بستن کوله‌پشتی">✕</button>
+          </div>
+        </div>
+
+        <div class="inv-tabs" role="tablist">
+          <button class="inv-tab active" id="inv-tab-backpack" data-tab="backpack" role="tab">کوله‌پشتی</button>
+          <button class="inv-tab" id="inv-tab-story" data-tab="story" role="tab">مدارک و کلیدها</button>
+          <button class="inv-tab" id="inv-tab-storage" data-tab="storage" role="tab">انبار تجهیزات</button>
+        </div>
+
+        <div class="inv-body">
+          <div class="inv-grid-wrap">
+            <div class="inv-grid" id="inv-grid"></div>
+            <div id="inv-grid-hint" class="inv-grid-hint"></div>
+          </div>
+          <div class="inv-detail">
+            <div class="inv-preview-frame">
+              <div class="inv-icon-lg" id="inv-sel-icon"></div>
+              <span class="inv-cat-pill" id="inv-sel-cat">ابزار</span>
+            </div>
+            <h3 id="inv-sel-name">چراغ‌قوه تاکتیکی</h3>
+            <div class="inv-sel-fa" id="inv-sel-fa">Tactical Flashlight</div>
+            <p id="inv-sel-desc">برای بررسی دقیق، استفاده یا ترکیب یک آیتم را انتخاب کنید.</p>
+            <div class="inv-actions">
+              <button class="btn-secondary small" id="inv-examine-btn">بررسی دقیق</button>
+              <button class="btn-primary small" id="inv-use-btn">استفاده</button>
+              <button class="btn-secondary small" id="inv-combine-btn">ترکیب</button>
+              <button class="btn-ghost small hidden" id="inv-stash-btn">انتقال به انبار</button>
+            </div>
+            <div id="inv-msg" class="inv-msg"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- بررسی دقیق آیتم (Examine) -->
+  <section id="screen-examine" class="screen modal-bg hidden">
+    <div class="panel-card examine-card">
       <div class="puzzle-header">
         <div>
-          <div class="puzzle-kicker">کوله‌پشتی و تجهیزات</div>
-          <h2 class="puzzle-title">سیستم موجودی</h2>
+          <div class="puzzle-kicker">بررسی دقیق شیء</div>
+          <h2 class="puzzle-title" id="ex-title">نام آیتم</h2>
         </div>
-        <button class="icon-btn" id="inv-close">✕</button>
+        <button class="icon-btn" id="ex-close" aria-label="بستن بررسی">✕</button>
       </div>
-      <div class="inv-body">
-        <div class="inv-grid" id="inv-grid"></div>
-        <div class="inv-detail">
-          <div class="inv-icon-lg" id="inv-sel-icon">🔦</div>
-          <h3 id="inv-sel-name">چراغ‌قوه</h3>
-          <div class="inv-sel-fa" id="inv-sel-fa">ابزار اصلی</div>
-          <p id="inv-sel-desc">برای بررسی، استفاده یا ترکیب یک آیتم را انتخاب کنید.</p>
-          <div class="inv-actions">
-            <button class="btn-primary small" id="inv-use-btn">استفاده</button>
-            <button class="btn-secondary small" id="inv-combine-btn">ترکیب</button>
-          </div>
-          <div id="inv-msg" class="inv-msg"></div>
+      <div class="examine-stage">
+        <div id="ex-svg" class="examine-svg"></div>
+      </div>
+      <div class="examine-sub" id="ex-en">ITEM</div>
+      <p class="note-body" id="ex-desc"></p>
+      <div class="examine-clue" id="ex-clue"></div>
+      <div class="puzzle-footer">
+        <button class="btn-primary small" id="ex-ok">بازگشت به کیف</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- گفت‌وگو با شخصیت‌ها (NPC Dialogue) -->
+  <section id="screen-dialogue" class="screen modal-bg hidden">
+    <div class="panel-card dlg-card">
+      <div class="dlg-header">
+        <div class="dlg-avatar" id="dlg-avatar">ش</div>
+        <div class="dlg-meta">
+          <div class="dlg-name" id="dlg-name">شخصیت</div>
+          <div class="dlg-role" id="dlg-role">بازمانده</div>
         </div>
+        <button class="icon-btn" id="dlg-close" aria-label="پایان گفت‌وگو">✕</button>
+      </div>
+      <p class="dlg-text" id="dlg-text"></p>
+      <div id="dlg-choices" class="dlg-choices hidden"></div>
+      <div class="dlg-footer">
+        <button class="btn-primary small" id="dlg-next">ادامه</button>
       </div>
     </div>
   </section>
@@ -298,7 +371,7 @@
       <p class="ending-text" id="end-text"></p>
       <div class="ending-actions">
         <button class="btn-primary small" id="end-menu-btn">منوی اصلی</button>
-        <button class="btn-secondary small" id="end-replay-btn">بازی مجدد فصل ۵</button>
+        <button class="btn-secondary small" id="end-replay-btn">بازی مجدد فصل ۶</button>
       </div>
     </div>
   </section>
@@ -310,6 +383,8 @@
   <script src="js/audio.js"></script>
   <script src="js/save.js"></script>
   <script src="js/enemy.js"></script>
+  <script src="js/props.js"></script>
+  <script src="js/npc.js"></script>
   <script src="js/levels.js"></script>
   <script src="js/puzzles.js"></script>
   <script src="js/game.js"></script>

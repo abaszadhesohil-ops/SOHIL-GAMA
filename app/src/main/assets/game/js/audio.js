@@ -223,14 +223,16 @@
       if (!this.ctx || !this.droneOsc1) return;
       const now = this.ctx.currentTime;
       const presets = {
-        menu:    { f: [41.2, 61.7, 82.4], cut: 145, wind: 230, hum: 0.035 },
-        train:   { f: [49.0, 73.4, 98.0], cut: 175, wind: 185, hum: 0.055 },
-        station: { f: [38.9, 58.3, 77.8], cut: 125, wind: 260, hum: 0.048 },
-        tunnel:  { f: [32.7, 49.0, 65.4], cut: 98,  wind: 340, hum: 0.022 },
-        lab:     { f: [55.0, 82.4, 110.0], cut: 220, wind: 160, hum: 0.06 },
-        final:   { f: [36.7, 55.0, 73.4], cut: 160, wind: 290, hum: 0.04 },
-        endingA: { f: [130.8, 196.0, 261.6], cut: 720, wind: 420, hum: 0.0 },
-        endingB: { f: [32.7, 49.0, 98.0], cut: 250, wind: 210, hum: 0.025 }
+        menu:     { f: [41.2, 61.7, 82.4], cut: 145, wind: 230, hum: 0.035 },
+        train:    { f: [49.0, 73.4, 98.0], cut: 175, wind: 185, hum: 0.055 },
+        street:   { f: [43.6, 65.4, 87.3], cut: 185, wind: 620, hum: 0.018 },
+        station:  { f: [38.9, 58.3, 77.8], cut: 125, wind: 260, hum: 0.048 },
+        building: { f: [46.2, 69.3, 92.5], cut: 155, wind: 310, hum: 0.032 },
+        tunnel:   { f: [32.7, 49.0, 65.4], cut: 98,  wind: 340, hum: 0.022 },
+        lab:      { f: [55.0, 82.4, 110.0], cut: 220, wind: 160, hum: 0.06 },
+        final:    { f: [36.7, 55.0, 73.4], cut: 160, wind: 290, hum: 0.04 },
+        endingA:  { f: [130.8, 196.0, 261.6], cut: 720, wind: 420, hum: 0.0 },
+        endingB:  { f: [32.7, 49.0, 98.0], cut: 250, wind: 210, hum: 0.025 }
       };
       const p = presets[mood] || presets.station;
       this.droneOsc1.frequency.setTargetAtTime(p.f[0], now, 0.9);
@@ -359,11 +361,28 @@
     }
 
     playEnemyStep(proximity = 0.5, pan = 0) {
-      // Heavy wet predatory thud echoing spatially through Tunnel 13
-      const v = Math.min(0.28, 0.06 + proximity * 0.22);
-      const p = 0.86 + Math.random() * 0.28;
-      this._tone(58 * p, 0.16, 'sine', v, 28, 0.65, pan);
-      this._noiseBurst(0.11, 310 * p, v * 0.68, 1.3, 0.58, pan);
+      // Heavy industrial bio-canister thud + hollow rusted steel rattle echoing spatially
+      const v = Math.min(0.30, 0.07 + proximity * 0.23);
+      const p = 0.85 + Math.random() * 0.30;
+      this._tone(54 * p, 0.18, 'sine', v, 26, 0.65, pan);
+      this._noiseBurst(0.11, 310 * p, v * 0.62, 1.3, 0.58, pan);
+      this._tone(420 * p, 0.075, 'triangle', v * 0.22, 270 * p, 0.72, pan);
+    }
+
+    playDialogueBlip() {
+      const f = 260 + Math.random() * 140;
+      this._tone(f, 0.05, 'triangle', 0.08, f * 0.9, 0.12);
+    }
+
+    playExamineChime() {
+      this._tone(520, 0.14, 'sine', 0.14, 780, 0.45);
+      this._later(() => this._tone(920, 0.22, 'sine', 0.12, 1040, 0.55), 90);
+    }
+
+    playCutsceneSting() {
+      this._tone(44, 1.4, 'sawtooth', 0.22, 32, 0.88);
+      this._tone(110, 1.1, 'triangle', 0.14, 82, 0.85);
+      this._noiseBurst(0.75, 480, 0.18, 1.6, 0.82);
     }
 
     playDoor(open = true) {
@@ -440,7 +459,10 @@
         if (this.currentMood === 'tunnel' || this.currentMood === 'station') {
           if (Math.random() > 0.42) this._playWaterDrip();
           else this._playDistantMetalGroan();
-        } else if (this.currentMood === 'lab' || this.currentMood === 'final') {
+        } else if (this.currentMood === 'street') {
+          if (Math.random() > 0.35) this._noiseBurst(0.45, 920 + Math.random() * 680, 0.04, 0.7, 0.72, (Math.random() - 0.5) * 1.4);
+          else this._playDistantMetalGroan();
+        } else if (this.currentMood === 'building' || this.currentMood === 'lab' || this.currentMood === 'final') {
           this._playDistantMetalGroan();
         }
       }

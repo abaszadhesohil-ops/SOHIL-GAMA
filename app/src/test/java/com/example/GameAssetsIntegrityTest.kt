@@ -95,39 +95,64 @@ class GameAssetsIntegrityTest {
   }
 
   @Test
-  fun overhaulSystemsAndAllFiveChaptersArePresent() {
-    val jsDir = File(gameDir(), "js")
+  fun overhaulSystemsAndAllSixChaptersArePresent() {
+    val root = gameDir()
+    val jsDir = File(root, "js")
     val textures = File(jsDir, "textures.js").readText()
     val engine = File(jsDir, "webgl_engine.js").readText()
     val enemy = File(jsDir, "enemy.js").readText()
+    val props = File(jsDir, "props.js").readText()
+    val npc = File(jsDir, "npc.js").readText()
+    val save = File(jsDir, "save.js").readText()
     val audio = File(jsDir, "audio.js").readText()
     val levels = File(jsDir, "levels.js").readText()
     val game = File(jsDir, "game.js").readText()
 
+    assertTrue(File(root, "img/backpack_bg.jpg").exists())
     assertTrue(textures.contains("createMaterialLibrary"))
     assertTrue(textures.contains("disposeMaterialLibrary"))
     assertTrue(textures.contains("shadowBlob"))
+    assertTrue(textures.contains("monsterBarrel"))
+    assertTrue(textures.contains("asphalt"))
+    assertTrue(textures.contains("shopSign"))
     assertTrue(engine.contains("perturbNormal"))
     assertTrue(engine.contains("disposeMaterialLibrary"))
     assertTrue(engine.contains("OES_standard_derivatives"))
     assertTrue(enemy.contains("shadowBlob"))
+    assertTrue(enemy.contains("monsterBarrel"))
     assertTrue(enemy.contains("playEnemyStep"))
     assertTrue(enemy.contains("AI_STATE"))
+    assertTrue(props.contains("createPickupModel"))
+    assertTrue(props.contains("addAbandonedCar"))
+    assertTrue(npc.contains("createNpcModel"))
+    assertTrue(npc.contains("DIALOGUES"))
+    assertTrue(save.contains("collectedPickups"))
+    assertTrue(save.contains("storage"))
+    assertTrue(save.contains("dialogFlags"))
     assertTrue(audio.contains("suspend()"))
     assertTrue(audio.contains("resume()"))
     assertTrue(audio.contains("reverbBusLow"))
+    assertTrue(audio.contains("playDialogueBlip"))
+    assertTrue(audio.contains("playExamineChime"))
+    assertTrue(audio.contains("playCutsceneSting"))
     assertTrue(game.contains("visibilitychange"))
+    assertTrue(game.contains("getItemSvg"))
+    assertTrue(game.contains("collectedPickups"))
+    assertTrue(game.contains("startCutscene"))
 
-    // Verify all 5 chapter builders and both endings are intact
+    // Verify all 6 chapter builders and both endings are intact
     listOf(
       "buildChapter1",
       "buildChapter2",
       "buildChapter3",
       "buildChapter4",
       "buildChapter5",
+      "buildChapter6",
       "buildEndingAScene",
       "buildEndingBScene",
-      "addShadowBlob"
+      "addShadowBlob",
+      "Props3D",
+      "NPCSystem"
     ).forEach { sym ->
       assertTrue("Missing levels.js symbol: $sym", levels.contains(sym))
     }
@@ -143,6 +168,8 @@ class GameAssetsIntegrityTest {
       "js/audio.js",
       "js/save.js",
       "js/enemy.js",
+      "js/props.js",
+      "js/npc.js",
       "js/levels.js",
       "js/puzzles.js",
       "js/game.js"

@@ -46,7 +46,7 @@ class SaveRepository(private val saveFile: File) {
       return runCatching {
         val obj = JSONObject(json)
         val ch = obj.optInt("chapter", 1)
-        ch in 1..5
+        ch in 1..6
       }.getOrDefault(false)
     }
   }

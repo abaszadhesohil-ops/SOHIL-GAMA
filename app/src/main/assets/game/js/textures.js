@@ -81,6 +81,18 @@
     tehranSign:   { roughness: 0.34, metallic: 0.38, normalStrength: 0.8 },
     vendingIR:    { roughness: 0.32, metallic: 0.48, normalStrength: 1.1 },
     posterIR:     { roughness: 0.78, metallic: 0.0,  normalStrength: 0.6 },
+    asphalt:      { roughness: 0.34, metallic: 0.06, normalStrength: 2.35 },
+    sidewalk:     { roughness: 0.78, metallic: 0.02, normalStrength: 2.2 },
+    shopTile:     { roughness: 0.32, metallic: 0.06, normalStrength: 1.5 },
+    brickApt:     { roughness: 0.88, metallic: 0.02, normalStrength: 2.85 },
+    shopSign:     { roughness: 0.28, metallic: 0.25, normalStrength: 0.65 },
+    roadSign:     { roughness: 0.38, metallic: 0.62, normalStrength: 1.05 },
+    carPaint:     { roughness: 0.26, metallic: 0.78, normalStrength: 1.25 },
+    monsterBarrel:{ roughness: 0.56, metallic: 0.66, normalStrength: 3.15 },
+    batteryLabel: { roughness: 0.28, metallic: 0.58, normalStrength: 0.85 },
+    brassKey:     { roughness: 0.22, metallic: 0.94, normalStrength: 1.35 },
+    shelfGoods:   { roughness: 0.44, metallic: 0.16, normalStrength: 1.15 },
+    woodCounter:  { roughness: 0.66, metallic: 0.04, normalStrength: 1.85 },
     default:      { roughness: 0.58, metallic: 0.08, normalStrength: 0.0 }
   };
 
@@ -1136,6 +1148,314 @@
       x.fillStyle = rg;
       x.fillRect(0, 0, 128, 128);
       t.shadowBlob = uploadTexture(gl, c, false, aniso, 1);
+    }
+
+    // 34. WET CRACKED STREET ASPHALT (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#171b20';
+      x.fillRect(0, 0, 512, 512);
+      const rnd = seededRand(3401);
+      // Asphalt aggregate pebbles
+      for (let i = 0; i < 3600; i++) {
+        const px = rnd() * 512, py = rnd() * 512;
+        const v = 18 + Math.floor(rnd() * 30);
+        const s = 1 + rnd() * 2.2;
+        x.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+        x.fillRect(px, py, s, s);
+      }
+      // Wet puddle sheen patches
+      for (let i = 0; i < 7; i++) {
+        const px = rnd() * 512, py = rnd() * 512, r = 45 + rnd() * 85;
+        const g = x.createRadialGradient(px, py, 4, px, py, r);
+        g.addColorStop(0, 'rgba(6,10,16,0.68)');
+        g.addColorStop(0.65, 'rgba(18,24,32,0.28)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = g;
+        x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill();
+      }
+      // Faded yellow center dash
+      x.fillStyle = 'rgba(202,158,54,0.48)';
+      x.fillRect(246, 20, 20, 180);
+      x.fillRect(246, 290, 20, 180);
+      drawCracks(x, 512, 512, 3402, 14, 0.58);
+      t.asphalt = up(c, true, 'asphalt');
+    }
+
+    // 35. SIDEWALK PAVING SLABS (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#3d4146';
+      x.fillRect(0, 0, 512, 512);
+      const rnd = seededRand(3501);
+      for (let gy = 0; gy < 4; gy++) {
+        for (let gx = 0; gx < 4; gx++) {
+          const v = 54 + Math.floor(rnd() * 24);
+          x.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+          x.fillRect(gx * 128 + 3, gy * 128 + 3, 122, 122);
+          // Edge wear highlight
+          x.strokeStyle = 'rgba(120,130,140,0.18)';
+          x.lineWidth = 2;
+          x.strokeRect(gx * 128 + 4, gy * 128 + 4, 120, 120);
+        }
+      }
+      // Grime & moss in joints
+      x.fillStyle = 'rgba(28,36,24,0.48)';
+      for (let i = 0; i <= 512; i += 128) {
+        x.fillRect(i - 2, 0, 4, 512);
+        x.fillRect(0, i - 2, 512, 4);
+      }
+      drawMicroGrain(x, 512, 512, 3502, 0.24, 0);
+      drawCracks(x, 512, 512, 3503, 9, 0.52);
+      t.sidewalk = up(c, true, 'sidewalk');
+    }
+
+    // 36. CONVENIENCE STORE LINOLEUM CHECKERBOARD (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      const sz = 64;
+      for (let y = 0; y < 4; y++) {
+        for (let i = 0; i < 4; i++) {
+          x.fillStyle = (i + y) % 2 === 0 ? '#747a74' : '#252a2b';
+          x.fillRect(i * sz, y * sz, sz, sz);
+        }
+      }
+      drawMicroGrain(x, 256, 256, 3601, 0.24, 1);
+      drawCracks(x, 256, 256, 3602, 6, 0.44);
+      t.shopTile = up(c, true, 'shopTile');
+    }
+
+    // 37. WEATHERED IRANIAN YELLOW-OCHRE BRICK APARTMENT WALL (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#332e28';
+      x.fillRect(0, 0, 512, 512);
+      const rnd = seededRand(3701);
+      const bh = 32, bw = 85;
+      for (let row = 0; row < 16; row++) {
+        const off = (row % 2) * 42;
+        for (let col = -1; col < 8; col++) {
+          const r = 112 + Math.floor(rnd() * 34);
+          const g = 92 + Math.floor(rnd() * 24);
+          const b = 62 + Math.floor(rnd() * 18);
+          x.fillStyle = `rgb(${r},${g},${b})`;
+          x.fillRect(col * bw + off + 2, row * bh + 2, bw - 4, bh - 4);
+        }
+      }
+      // Rain streaks from roofline
+      for (let i = 0; i < 24; i++) {
+        const sx = rnd() * 512;
+        const g = x.createLinearGradient(sx, 0, sx, 160 + rnd() * 280);
+        g.addColorStop(0, 'rgba(18,16,12,0.52)');
+        g.addColorStop(1, 'rgba(18,16,12,0)');
+        x.fillStyle = g;
+        x.fillRect(sx, 0, 6 + rnd() * 18, 420);
+      }
+      drawMicroGrain(x, 512, 512, 3702, 0.22, 0);
+      drawCracks(x, 512, 512, 3703, 7, 0.45);
+      t.brickApt = up(c, true, 'brickApt');
+    }
+
+    // 38. PERSIAN CONVENIENCE STORE SIGNBOARD (512x128 POT)
+    {
+      const c = makeCanvas(512, 128), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0, '#0c3048');
+      g.addColorStop(1, '#061a29');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 512, 128);
+      x.strokeStyle = '#e89634';
+      x.lineWidth = 6;
+      x.strokeRect(8, 8, 496, 112);
+      x.fillStyle = '#ffcf76';
+      x.font = 'bold 42px sans-serif';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText('سوپرمارکت شبانه سپهر', 256, 54);
+      x.fillStyle = '#8ad4ff';
+      x.font = 'bold 18px sans-serif';
+      x.fillText('۲۴ ساعته · خیابان ایستگاه صفر', 256, 94);
+      // Slight dirt weathering
+      x.fillStyle = 'rgba(0,0,0,0.22)';
+      x.fillRect(0, 0, 512, 16);
+      t.shopSign = up(c, false, 'shopSign');
+    }
+
+    // 39. WEATHERED PERSIAN ROAD / WARNING SIGN (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      x.fillStyle = '#0d4a8a';
+      x.fillRect(0, 0, 256, 256);
+      x.strokeStyle = '#eef4fa';
+      x.lineWidth = 10;
+      x.strokeRect(12, 12, 232, 232);
+      x.fillStyle = '#f2f7fb';
+      x.font = 'bold 34px sans-serif';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText('ایستگاه صفر', 128, 86);
+      x.fillStyle = '#ffd15c';
+      x.font = 'bold 26px sans-serif';
+      x.fillText('بن‌بست · خطر', 128, 146);
+      x.fillStyle = '#d0dce8';
+      x.font = 'bold 22px sans-serif';
+      x.fillText('ورود ممنوع ⬅', 128, 198);
+      drawCracks(x, 256, 256, 3901, 4, 0.3);
+      t.roadSign = up(c, false, 'roadSign');
+    }
+
+    // 40. OXIDIZED METALLIC CAR PAINT (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, '#4a5662');
+      g.addColorStop(0.5, '#343d46');
+      g.addColorStop(1, '#26292d');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 256, 256);
+      const rnd = seededRand(4001);
+      // Rust edges & scratches
+      for (let i = 0; i < 16; i++) {
+        const px = rnd() * 256, py = rnd() * 256;
+        const rg = x.createRadialGradient(px, py, 2, px, py, 14 + rnd() * 26);
+        rg.addColorStop(0, 'rgba(98,42,18,0.65)');
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = rg;
+        x.beginPath(); x.arc(px, py, 36, 0, Math.PI * 2); x.fill();
+      }
+      drawMicroGrain(x, 256, 256, 4002, 0.16, 0);
+      t.carPaint = up(c, true, 'carPaint');
+    }
+
+    // 41. MONSTER BIO-CANISTER / JERRYCAN BARREL TEXTURE (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 512, 512);
+      g.addColorStop(0, '#3a4236');
+      g.addColorStop(0.5, '#2b3029');
+      g.addColorStop(1, '#1e201e');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 512, 512);
+      // Pressed corrugated horizontal steel barrel ribs
+      for (let y = 52; y < 512; y += 92) {
+        const rg = x.createLinearGradient(0, y - 16, 0, y + 16);
+        rg.addColorStop(0, '#0f120e');
+        rg.addColorStop(0.45, '#626d58');
+        rg.addColorStop(1, '#151814');
+        x.fillStyle = rg;
+        x.fillRect(0, y - 16, 512, 32);
+      }
+      // Diagonal industrial hazard chevron band
+      x.save();
+      x.beginPath(); x.rect(0, 200, 512, 68); x.clip();
+      x.fillStyle = '#a87d1a'; x.fillRect(0, 200, 512, 68);
+      x.fillStyle = '#181410';
+      for (let i = -128; i < 640; i += 48) {
+        x.beginPath();
+        x.moveTo(i, 268); x.lineTo(i + 24, 268); x.lineTo(i + 68, 200); x.lineTo(i + 44, 200);
+        x.closePath(); x.fill();
+      }
+      x.restore();
+      // Stamped "09 BIO" stencil
+      x.fillStyle = 'rgba(220,196,158,0.62)';
+      x.font = 'bold 54px monospace';
+      x.textAlign = 'center';
+      x.fillText('09', 256, 152);
+      // Heavy corrosion, rust patches & dark oil drips
+      const rnd = seededRand(4101);
+      for (let i = 0; i < 38; i++) {
+        const rx = rnd() * 512, ry = rnd() * 512;
+        const rr = 12 + rnd() * 44;
+        const rg = x.createRadialGradient(rx, ry, 2, rx, ry, rr);
+        rg.addColorStop(0, i % 3 === 0 ? 'rgba(116,38,16,0.78)' : 'rgba(14,8,8,0.72)');
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = rg;
+        x.beginPath(); x.arc(rx, ry, rr, 0, Math.PI * 2); x.fill();
+      }
+      drawRivets(x, [[28,28],[128,28],[256,28],[384,28],[484,28],[28,484],[256,484],[484,484]], 6, '#767a6c', '#090a08');
+      drawCracks(x, 512, 512, 4102, 12, 0.56);
+      t.monsterBarrel = up(c, true, 'monsterBarrel');
+    }
+
+    // 42. INDUSTRIAL LITHIUM BATTERY LABEL (256x128 POT)
+    {
+      const c = makeCanvas(256, 128), x = c.getContext('2d');
+      x.fillStyle = '#12151a';
+      x.fillRect(0, 0, 256, 128);
+      // Iconic copper-gold top band
+      x.fillStyle = '#c97e2a';
+      x.fillRect(0, 0, 256, 38);
+      x.fillStyle = '#e8ecf2';
+      x.font = 'bold 26px monospace';
+      x.textAlign = 'center';
+      x.fillText('LI-ION +', 128, 76);
+      x.fillStyle = '#6fd69b';
+      x.font = 'bold 16px monospace';
+      x.fillText('3.7V · 3400mAh', 128, 104);
+      x.strokeStyle = '#d49438';
+      x.lineWidth = 3;
+      x.strokeRect(2, 38, 252, 88);
+      t.batteryLabel = up(c, false, 'batteryLabel');
+    }
+
+    // 43. BRUSHED BRASS KEY METAL (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 256, 256);
+      g.addColorStop(0, '#e5c158');
+      g.addColorStop(0.5, '#b88928');
+      g.addColorStop(1, '#f0cf6c');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 256, 256);
+      const rnd = seededRand(4301);
+      for (let i = 0; i < 180; i++) {
+        x.strokeStyle = i % 2 === 0 ? 'rgba(255,244,196,0.22)' : 'rgba(72,48,10,0.22)';
+        x.lineWidth = 1;
+        const y = rnd() * 256;
+        x.beginPath(); x.moveTo(0, y); x.lineTo(256, y + (rnd() - 0.5) * 6); x.stroke();
+      }
+      t.brassKey = up(c, true, 'brassKey');
+    }
+
+    // 44. CONVENIENCE STORE STOCKED SHELF GOODS (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      x.fillStyle = '#181c20';
+      x.fillRect(0, 0, 256, 256);
+      const rnd = seededRand(4401);
+      const palette = ['#b83b32', '#2d6fa8', '#d49a2a', '#2c8a56', '#7b4fa0', '#d8d8d2', '#b85c24'];
+      for (let row = 0; row < 4; row++) {
+        const y = row * 64 + 8;
+        // Metal shelf ledge
+        x.fillStyle = '#5a626a';
+        x.fillRect(0, row * 64 + 54, 256, 8);
+        let cx = 6;
+        while (cx < 240) {
+          const w = 14 + Math.floor(rnd() * 20);
+          const h = 28 + Math.floor(rnd() * 18);
+          x.fillStyle = palette[Math.floor(rnd() * palette.length)];
+          x.fillRect(cx, row * 64 + 54 - h, w, h);
+          // Product label stripe
+          x.fillStyle = 'rgba(255,255,255,0.48)';
+          x.fillRect(cx + 2, row * 64 + 54 - h + 8, w - 4, 6);
+          cx += w + 4 + Math.floor(rnd() * 6);
+        }
+      }
+      t.shelfGoods = up(c, true, 'shelfGoods');
+    }
+
+    // 45. WORN WALNUT WOOD COUNTER (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      x.fillStyle = '#4e3522';
+      x.fillRect(0, 0, 256, 256);
+      const rnd = seededRand(4501);
+      for (let i = 0; i < 64; i++) {
+        x.fillStyle = i % 2 === 0 ? 'rgba(34,20,10,0.34)' : 'rgba(116,78,48,0.24)';
+        x.fillRect(0, rnd() * 256, 256, 2 + rnd() * 6);
+      }
+      drawMicroGrain(x, 256, 256, 4502, 0.2, 0);
+      t.woodCounter = up(c, true, 'woodCounter');
     }
 
     return { diffuse: t, normals };

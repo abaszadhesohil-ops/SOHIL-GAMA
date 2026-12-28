@@ -143,8 +143,15 @@ private fun mimeForPath(path: String): String =
     path.endsWith(".json") -> "application/json"
     path.endsWith(".png") -> "image/png"
     path.endsWith(".jpg") || path.endsWith(".jpeg") -> "image/jpeg"
+    path.endsWith(".webp") -> "image/webp"
     path.endsWith(".svg") -> "image/svg+xml"
     path.endsWith(".ttf") -> "font/ttf"
+    path.endsWith(".glb") -> "model/gltf-binary"
+    path.endsWith(".gltf") -> "model/gltf+json"
+    path.endsWith(".bin") -> "application/octet-stream"
+    path.endsWith(".ogg") -> "audio/ogg"
+    path.endsWith(".mp3") -> "audio/mpeg"
+    path.endsWith(".wav") -> "audio/wav"
     else -> "application/octet-stream"
   }
 

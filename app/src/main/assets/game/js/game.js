@@ -14,8 +14,12 @@
   let flashLevel = 2; // 1: low, 2: med, 3: high
   let hiddenInLocker = null;
   let selectedInvId = 'flashlight';
+  let invTab = 'backpack'; // backpack | story | storage
+  let atStorageCrate = false;
   let combineMode = false;
   let combineFirst = null;
+  let activeDialogue = null; // { npcId, data, lineIdx, interactable }
+  let activeCutscene = null; // { cs, t }
   let subtitleTimer = 0;
   let toastTimer = 0;
   let lastTime = 0;
@@ -24,6 +28,48 @@
   let fpsTimer = 0;
   let endCamTime = 0;
   let introTimeoutId = 0;
+
+  const BACKPACK_CAPACITY = 12;
+
+  /* Detailed original inline SVG icons for every item (no emoji fallback!) */
+  function getItemSvg(id) {
+    const svg = (inner) => `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+    switch (id) {
+      case 'flashlight':
+        return svg('<rect x="10" y="25" width="32" height="14" rx="4" fill="#3a4552" stroke="#8aa0b8" stroke-width="2"/><path d="M42 23 L52 18 L52 46 L42 41 Z" fill="#232c36" stroke="#c89a56" stroke-width="2"/><polygon points="52,20 62,15 62,49 52,44" fill="rgba(255,220,130,0.45)"/><circle cx="24" cy="32" r="3" fill="#ee9432"/><rect x="14" y="27" width="4" height="10" fill="#202830"/>');
+      case 'battery':
+        return svg('<rect x="20" y="14" width="24" height="40" rx="4" fill="#1b3a2e" stroke="#45e08a" stroke-width="2"/><rect x="26" y="8" width="12" height="6" rx="2" fill="#d8b25c"/><rect x="20" y="24" width="24" height="16" fill="#276e4a"/><path d="M34 22 L27 33 H33 L30 42 L39 30 H33 Z" fill="#ffe17d"/>');
+      case 'medkit':
+        return svg('<rect x="10" y="18" width="44" height="34" rx="5" fill="#b82424" stroke="#f0d8d8" stroke-width="2"/><path d="M24 18 V12 H40 V18" stroke="#d0d8e2" stroke-width="3" fill="none"/><rect x="29" y="26" width="6" height="18" rx="1" fill="#fff"/><rect x="23" y="32" width="18" height="6" rx="1" fill="#fff"/>');
+      case 'train_key':
+      case 'apt_key':
+        return svg('<circle cx="22" cy="32" r="11" fill="#c99636" stroke="#ffe19a" stroke-width="2.2"/><circle cx="22" cy="32" r="4.5" fill="#18120a"/><rect x="33" y="29" width="23" height="6" rx="1.5" fill="#c99636" stroke="#ffe19a" stroke-width="1.6"/><rect x="44" y="35" width="4" height="8" fill="#d8aa4a"/><rect x="51" y="35" width="4" height="6" fill="#d8aa4a"/>');
+      case 'shop_key':
+        return svg('<circle cx="22" cy="32" r="11" fill="#8ea4be" stroke="#dce8f8" stroke-width="2.2"/><circle cx="22" cy="32" r="4.5" fill="#121822"/><rect x="33" y="29" width="22" height="6" rx="1.5" fill="#9fb4cc" stroke="#dce8f8" stroke-width="1.5"/><rect x="42" y="35" width="4" height="7" fill="#9fb4cc"/><rect x="49" y="35" width="4" height="9" fill="#9fb4cc"/>');
+      case 'alpha_card':
+        return svg('<rect x="8" y="18" width="48" height="28" rx="4" fill="#173a5e" stroke="#4da6ff" stroke-width="2"/><rect x="8" y="24" width="48" height="6" fill="#0d2238"/><rect x="14" y="34" width="11" height="8" rx="1.5" fill="#e5bd5a"/><line x1="30" y1="36" x2="50" y2="36" stroke="#9ad0ff" stroke-width="2"/><line x1="30" y1="41" x2="43" y2="41" stroke="#5b9bd5" stroke-width="2"/>');
+      case 'master_card':
+        return svg('<rect x="8" y="18" width="48" height="28" rx="4" fill="#5e4110" stroke="#ffd273" stroke-width="2.2"/><rect x="8" y="24" width="48" height="6" fill="#3a2608"/><rect x="14" y="34" width="11" height="8" rx="1.5" fill="#ffe694"/><circle cx="46" cy="38" r="5" fill="#ff3e3e" opacity="0.88"/>');
+      case 'fuse_core':
+        return svg('<rect x="10" y="23" width="10" height="18" rx="2" fill="#c9973b" stroke="#ffdf8a" stroke-width="1.6"/><rect x="44" y="23" width="10" height="18" rx="2" fill="#c9973b" stroke="#ffdf8a" stroke-width="1.6"/><rect x="20" y="25" width="24" height="14" fill="rgba(160,220,255,0.28)" stroke="#9ed8ff" stroke-width="1.8"/><path d="M20 32 L26 29 L32 35 L38 29 L44 32" stroke="#ffb84d" stroke-width="2.4" fill="none"/>');
+      case 'relay_coil':
+        return svg('<rect x="14" y="18" width="36" height="28" rx="4" fill="#2b3038" stroke="#8a96a6" stroke-width="1.8"/><path d="M18 24 H46 M18 30 H46 M18 36 H46 M18 42 H46" stroke="#d97736" stroke-width="3.2" stroke-linecap="round"/><line x1="22" y1="46" x2="22" y2="54" stroke="#d8b25c" stroke-width="3"/><line x1="42" y1="46" x2="42" y2="54" stroke="#d8b25c" stroke-width="3"/>');
+      case 'power_cell':
+        return svg('<rect x="18" y="10" width="28" height="44" rx="5" fill="#123044" stroke="#53d6ff" stroke-width="2.4"/><rect x="23" y="17" width="18" height="30" rx="2" fill="rgba(64,218,255,0.68)"/><rect x="14" y="15" width="36" height="5" rx="1" fill="#c9973b"/><rect x="14" y="44" width="36" height="5" rx="1" fill="#c9973b"/><line x1="23" y1="32" x2="41" y2="32" stroke="#fff" stroke-width="2.2"/>');
+      case 'signal_note':
+      case 'lab_dossier':
+        return svg('<rect x="14" y="8" width="36" height="48" rx="3" fill="#e5d9bf" stroke="#9e8762" stroke-width="2"/><line x1="20" y1="18" x2="44" y2="18" stroke="#5a4b38" stroke-width="2.4"/><line x1="20" y1="26" x2="44" y2="26" stroke="#6c5c46" stroke-width="1.8"/><line x1="20" y1="33" x2="39" y2="33" stroke="#6c5c46" stroke-width="1.8"/><rect x="20" y="40" width="24" height="8" rx="1" fill="#a82626" opacity="0.82"/>');
+      default:
+        return svg('<rect x="16" y="16" width="32" height="32" rx="6" fill="#2e3948" stroke="#9eb2c9" stroke-width="2"/>');
+    }
+  }
+
+  function getCategoryLabel(cat) {
+    if (cat === 'story') return 'مدرک / کلید';
+    if (cat === 'consumable') return 'مصرفی';
+    if (cat === 'component') return 'قطعه ترکیبی';
+    return 'ابزار اصلی';
+  }
 
   // Player state
   const player = {
@@ -252,10 +298,40 @@
     introTimeoutId = setTimeout(() => {
       introTimeoutId = 0;
       $('screen-intro').classList.add('hidden');
-      $('hud').classList.remove('hidden');
-      mode = 'playing';
-      if (level.introSubtitle) showSubtitle(level.introSubtitle, 5.5);
-    }, 2000);
+      if (level.cutscene && !(saveData.cutscenesSeen || []).includes(level.cutscene.id)) {
+        startCutscene(level.cutscene);
+      } else {
+        $('hud').classList.remove('hidden');
+        mode = 'playing';
+        if (level.introSubtitle) showSubtitle(level.introSubtitle, 5.5);
+      }
+    }, 1800);
+  }
+
+  /* In-Engine Cinematic Cutscene Player (Skippable, Seen-Once) */
+  function startCutscene(cs) {
+    activeCutscene = { cs, t: 0 };
+    mode = 'cutscene';
+    $('hud').classList.add('hidden');
+    $('cs-speaker').textContent = cs.speaker || '';
+    $('cs-text').textContent = cs.text || '';
+    $('fx-cutscene').classList.remove('hidden');
+    if (sound.playCutsceneSting) sound.playCutsceneSting();
+  }
+
+  function endCutscene() {
+    if (!activeCutscene) return;
+    const cs = activeCutscene.cs;
+    activeCutscene = null;
+    $('fx-cutscene').classList.add('hidden');
+    if (!saveData.cutscenesSeen) saveData.cutscenesSeen = [];
+    if (!saveData.cutscenesSeen.includes(cs.id)) {
+      saveData.cutscenesSeen.push(cs.id);
+      window.SaveSystem.save(saveData);
+    }
+    $('hud').classList.remove('hidden');
+    mode = 'playing';
+    if (level && level.introSubtitle) showSubtitle(level.introSubtitle, 5.0);
   }
 
   function triggerEnding(endingId) {
@@ -290,48 +366,100 @@
 
   function updateObjectiveAfterEvent() {
     if (!level) return;
-    if (currentChapter === 2) {
-      $('hud-objective').textContent = saveData.completedPuzzles.includes('ch2_breaker')
-        ? (saveData.inventory.includes('alpha_card') ? 'درِ امنیتی تونل ۱۳ را باز کنید.' : 'کارت دسترسی آلفا را از روی میز نگهبانی پیدا کنید.')
-        : 'وارد اتاق برق شوید و مدار را وصل کنید.';
+    if (currentChapter === 1) {
+      $('hud-objective').textContent = saveData.inventory.includes('train_key')
+        ? 'به کابین جلو بروید و درِ خروج به خیابان را باز کنید.'
+        : 'با کاوه صحبت کنید و کلید اضطراری قطار را پیدا کنید.';
+    } else if (currentChapter === 2) {
+      $('hud-objective').textContent = saveData.inventory.includes('alpha_card')
+        ? 'به انتهای شمالی خیابان بروید و وارد سکوی متروی ایستگاه صفر شوید.'
+        : saveData.inventory.includes('shop_key')
+          ? 'انبار پشتی سوپرمارکت سپهر را باز کنید و کارت آلفا را بردارید.'
+          : 'با رضا مکانیک صحبت کنید و کلید انبار را از پشت پیشخوان سوپرمارکت بردارید.';
     } else if (currentChapter === 3) {
-      $('hud-objective').textContent = saveData.completedPuzzles.includes('ch3_keypad')
-        ? 'از درِ امنیتی وارد آزمایشگاه مخفی شوید.'
-        : 'سیم‌پیچ رله و گزارش فنی را بردارید و رمز را وارد کنید.';
+      $('hud-objective').textContent = saveData.completedPuzzles.includes('ch3_breaker')
+        ? 'با کارت آلفا وارد ساختمان اداری و بایگانی در انتهای سکو شوید.'
+        : 'با آقای کریمی صحبت کنید، برق اضطراری را وصل کنید و از سوژه ۰۹ مخفی شوید.';
     } else if (currentChapter === 4) {
-      $('hud-objective').textContent = saveData.completedPuzzles.includes('ch4_signal')
-        ? 'کارت مستر را بردارید و به آخرین ایستگاه بروید.'
-        : 'کنسول سیگنال زیستی را همگام‌سازی کنید.';
+      $('hud-objective').textContent = saveData.completedPuzzles.includes('ch4_keypad')
+        ? 'از درِ امنیتی وارد اعماق تونل ۱۳ و آزمایشگاه شوید.'
+        : saveData.inventory.includes('apt_key')
+          ? 'درِ بایگانی را باز کنید، گزارش فنی را بخوانید و رمز ۴۱۳ را وارد کنید.'
+          : 'با دکتر فرهادی صحبت کنید و کلید بایگانی را از روی میز پذیرش بردارید.';
     } else if (currentChapter === 5) {
-      $('hud-objective').textContent = saveData.completedPuzzles.includes('ch5_matrix')
-        ? 'سرنوشت را انتخاب کنید: خروجی سطح زمین (A) یا هسته منولیت (B).'
+      $('hud-objective').textContent = saveData.completedPuzzles.includes('ch5_signal')
+        ? (saveData.inventory.includes('master_card') ? 'وارد اتاق کنترل و هسته نهایی شوید.' : 'کارت مستر مدیر را از روی میز آزمایشگاه بردارید.')
+        : 'کنسول سیگنال زیستی را همگام کنید و از سوژه ۰۹ بگریزید.';
+    } else if (currentChapter === 6) {
+      $('hud-objective').textContent = saveData.completedPuzzles.includes('ch6_matrix')
+        ? 'سرنوشت را انتخاب کنید: خروجی سپیده‌دم (A) یا هسته منولیت (B).'
         : 'ماتریس کنترل مرکزی را فعال کنید.';
     }
   }
 
-  /* Inventory UI */
-  function openInventory() {
+  /* Survival-Horror Tactical Backpack UI */
+  function isStoryItem(id) {
+    const it = window.Levels.ITEMS[id];
+    return !!(it && it.category === 'story');
+  }
+
+  function getBackpackItems() {
+    return saveData.inventory.filter(id => !isStoryItem(id));
+  }
+
+  function getStoryItems() {
+    return saveData.inventory.filter(id => isStoryItem(id));
+  }
+
+  function openInventory(tab = 'backpack', fromStorage = false) {
     mode = 'paused';
-    $('screen-inv').classList.remove('hidden');
+    atStorageCrate = !!fromStorage;
+    invTab = tab;
     combineMode = false;
     combineFirst = null;
     $('inv-msg').textContent = '';
+    $('inv-title').textContent = fromStorage ? 'صندوق انبار تجهیزات' : 'کوله‌پشتی آراد';
+    $('screen-inv').classList.remove('hidden');
+    const items = tab === 'storage' ? (saveData.storage || []) : (tab === 'story' ? getStoryItems() : getBackpackItems());
+    if (items.length > 0 && !items.includes(selectedInvId)) selectedInvId = items[0];
     renderInventory();
   }
 
   function renderInventory() {
+    const ITEMS = window.Levels.ITEMS;
     const grid = $('inv-grid');
     grid.innerHTML = '';
-    const ITEMS = window.Levels.ITEMS;
-    saveData.inventory.forEach((id) => {
-      const item = ITEMS[id];
-      if (!item) return;
+
+    const bpItems = getBackpackItems();
+    const storyItems = getStoryItems();
+    const stashItems = saveData.storage || [];
+
+    $('inv-cap-badge').textContent = `${bpItems.length} / ${BACKPACK_CAPACITY}`;
+    $('inv-tab-backpack').classList.toggle('active', invTab === 'backpack');
+    $('inv-tab-story').classList.toggle('active', invTab === 'story');
+    $('inv-tab-storage').classList.toggle('active', invTab === 'storage');
+
+    const activeList = invTab === 'story' ? storyItems : invTab === 'storage' ? stashItems : bpItems;
+    const slotCount = invTab === 'story' ? Math.max(8, Math.ceil(activeList.length / 4) * 4) : BACKPACK_CAPACITY;
+
+    for (let i = 0; i < slotCount; i++) {
+      const id = activeList[i];
       const slot = document.createElement('button');
-      slot.className = 'inv-slot' + (selectedInvId === id ? ' selected' : '') + (combineFirst === id ? ' combine-pick' : '');
-      slot.innerHTML = `${item.icon}<span>${item.name}</span>`;
+      if (!id || !ITEMS[id]) {
+        slot.className = 'inv-slot empty';
+        slot.disabled = true;
+        grid.appendChild(slot);
+        continue;
+      }
+      const item = ITEMS[id];
+      slot.className = 'inv-slot'
+        + (item.category === 'story' ? ' story-slot' : '')
+        + (selectedInvId === id ? ' selected' : '')
+        + (combineFirst === id ? ' combine-pick' : '');
+      slot.innerHTML = `${getItemSvg(id)}<span>${item.name}</span>`;
       slot.onclick = () => {
         sound.playClick();
-        if (combineMode && combineFirst && combineFirst !== id) {
+        if (invTab === 'backpack' && combineMode && combineFirst && combineFirst !== id) {
           attemptCombine(combineFirst, id);
           return;
         }
@@ -339,14 +467,57 @@
         renderInventory();
       };
       grid.appendChild(slot);
-    });
-    const sel = ITEMS[selectedInvId] || ITEMS.flashlight;
-    $('inv-sel-icon').textContent = sel.icon;
+    }
+
+    const hintEl = $('inv-grid-hint');
+    if (invTab === 'story') {
+      hintEl.textContent = 'کلیدها، کارت‌ها و اسناد داستانی فضایی از کوله‌پشتی اشغال نمی‌کنند.';
+    } else if (invTab === 'storage') {
+      hintEl.textContent = atStorageCrate
+        ? 'می‌توانید تجهیزات غیرضروری را در صندوق انبار نگه دارید.'
+        : 'نمای پیش‌نمایش انبار — برای جابه‌جایی کنار صندوق انبار بروید.';
+    } else {
+      hintEl.textContent = 'برای ترکیب قطعات (فیوز + سیم‌پیچ)، دکمه «ترکیب» را بزنید.';
+    }
+
+    const selId = (selectedInvId && ITEMS[selectedInvId] && activeList.includes(selectedInvId))
+      ? selectedInvId
+      : activeList[0];
+    selectedInvId = selId || null;
+
+    const sel = selId ? ITEMS[selId] : null;
+    if (!sel) {
+      $('inv-sel-icon').innerHTML = '';
+      $('inv-sel-cat').textContent = 'خالی';
+      $('inv-sel-name').textContent = invTab === 'storage' ? 'انبار خالی است' : 'آیتمی انتخاب نشده';
+      $('inv-sel-fa').textContent = 'EMPTY';
+      $('inv-sel-desc').textContent = 'در محیط بازی به دنبال تجهیزات، کلیدها و اسناد بگردید.';
+      $('inv-examine-btn').disabled = true;
+      $('inv-use-btn').disabled = true;
+      $('inv-combine-btn').disabled = true;
+      $('inv-stash-btn').classList.add('hidden');
+      return;
+    }
+
+    $('inv-sel-icon').innerHTML = getItemSvg(sel.id);
+    $('inv-sel-cat').textContent = getCategoryLabel(sel.category);
     $('inv-sel-name').textContent = sel.name;
-    $('inv-sel-fa').textContent = sel.fa;
+    $('inv-sel-fa').textContent = sel.en || '';
     $('inv-sel-desc').textContent = sel.desc;
-    $('inv-use-btn').disabled = !sel.usable;
+    $('inv-examine-btn').disabled = false;
+    $('inv-use-btn').disabled = !(invTab !== 'storage' && sel.usable);
+    $('inv-combine-btn').disabled = (invTab !== 'backpack');
     $('inv-combine-btn').textContent = combineMode ? 'لغو ترکیب' : 'ترکیب';
+
+    const stashBtn = $('inv-stash-btn');
+    const canTransfer = atStorageCrate && sel.id !== 'flashlight' && sel.category !== 'story';
+    if (canTransfer) {
+      stashBtn.classList.remove('hidden');
+      stashBtn.textContent = invTab === 'storage' ? 'برداشتن به کیف' : 'انتقال به انبار';
+      stashBtn.disabled = false;
+    } else {
+      stashBtn.classList.add('hidden');
+    }
   }
 
   function attemptCombine(a, b) {
@@ -354,9 +525,10 @@
     if (pair === 'fuse_core+relay_coil') {
       saveData.inventory = saveData.inventory.filter(x => x !== 'fuse_core' && x !== 'relay_coil');
       saveData.inventory.push('power_cell');
+      invTab = 'story';
       selectedInvId = 'power_cell';
       sound.playPuzzleSolve();
-      $('inv-msg').textContent = 'سلول انرژی شارژشده ساخته شد!';
+      $('inv-msg').textContent = 'سلول انرژی شارژشده ساخته شد و به بخش مدارک منتقل گردید!';
       window.SaveSystem.save(saveData);
     } else {
       sound.playPuzzleError();
@@ -365,6 +537,100 @@
     combineMode = false;
     combineFirst = null;
     renderInventory();
+  }
+
+  function openExamineModal(itemId) {
+    const item = window.Levels.ITEMS[itemId];
+    if (!item) return;
+    if (!saveData.examinedItems) saveData.examinedItems = [];
+    if (!saveData.examinedItems.includes(itemId)) {
+      saveData.examinedItems.push(itemId);
+      window.SaveSystem.save(saveData);
+    }
+    if (sound.playExamineChime) sound.playExamineChime();
+    $('ex-title').textContent = item.name;
+    $('ex-en').textContent = item.en || '';
+    $('ex-svg').innerHTML = getItemSvg(itemId);
+    $('ex-desc').textContent = item.desc;
+    $('ex-clue').textContent = item.examine || item.desc;
+    $('screen-examine').classList.remove('hidden');
+  }
+
+  /* Branching NPC Dialogue System */
+  function openDialogue(interactable) {
+    const data = window.NPCSystem && window.NPCSystem.DIALOGUES[interactable.npcId];
+    if (!data) return;
+    mode = 'paused';
+    activeDialogue = { npcId: interactable.npcId, data, lineIdx: 0, interactable, answered: false };
+    if (interactable.ctrl && interactable.ctrl.setTalking) interactable.ctrl.setTalking(true);
+    if (!saveData.npcsMet) saveData.npcsMet = [];
+    if (!saveData.npcsMet.includes(interactable.npcId)) {
+      saveData.npcsMet.push(interactable.npcId);
+      window.SaveSystem.save(saveData);
+    }
+    $('dlg-avatar').textContent = data.name.trim().charAt(0);
+    $('dlg-name').textContent = data.name;
+    $('dlg-role').textContent = data.role;
+    $('dlg-choices').innerHTML = '';
+    $('dlg-choices').classList.add('hidden');
+    $('dlg-next').classList.remove('hidden');
+    $('dlg-next').textContent = data.lines.length > 1 ? 'ادامه' : 'پاسخ';
+    $('dlg-text').textContent = data.lines[0];
+    $('screen-dialogue').classList.remove('hidden');
+    if (sound.playDialogueBlip) sound.playDialogueBlip();
+  }
+
+  function advanceDialogue() {
+    if (!activeDialogue) return;
+    const d = activeDialogue.data;
+    if (activeDialogue.answered) {
+      closeDialogue();
+      return;
+    }
+    activeDialogue.lineIdx++;
+    if (activeDialogue.lineIdx < d.lines.length) {
+      $('dlg-text').textContent = d.lines[activeDialogue.lineIdx];
+      if (sound.playDialogueBlip) sound.playDialogueBlip();
+      if (activeDialogue.lineIdx === d.lines.length - 1 && d.choices && d.choices.length) {
+        $('dlg-next').textContent = 'انتخاب پاسخ';
+      }
+      return;
+    }
+    if (d.choices && d.choices.length) {
+      const box = $('dlg-choices');
+      box.innerHTML = '';
+      d.choices.forEach((ch) => {
+        const btn = document.createElement('button');
+        btn.className = 'dlg-choice-btn';
+        btn.textContent = ch.label;
+        btn.onclick = () => {
+          sound.playClick();
+          if (sound.playDialogueBlip) sound.playDialogueBlip();
+          if (!saveData.dialogFlags) saveData.dialogFlags = {};
+          if (ch.flag) saveData.dialogFlags[ch.flag] = true;
+          window.SaveSystem.save(saveData);
+          $('dlg-text').textContent = ch.reply;
+          box.classList.add('hidden');
+          $('dlg-next').classList.remove('hidden');
+          $('dlg-next').textContent = 'پایان گفت‌وگو';
+          activeDialogue.answered = true;
+        };
+        box.appendChild(btn);
+      });
+      box.classList.remove('hidden');
+      $('dlg-next').classList.add('hidden');
+      return;
+    }
+    closeDialogue();
+  }
+
+  function closeDialogue() {
+    if (activeDialogue && activeDialogue.interactable && activeDialogue.interactable.ctrl && activeDialogue.interactable.ctrl.setTalking) {
+      activeDialogue.interactable.ctrl.setTalking(false);
+    }
+    activeDialogue = null;
+    $('screen-dialogue').classList.add('hidden');
+    mode = 'playing';
   }
 
   /* Interactions */
@@ -392,19 +658,46 @@
     }
 
     if (p.type === 'pickup') {
+      const itemDef = window.Levels.ITEMS[p.itemId];
+      if (!itemDef) return;
+      if (!saveData.collectedPickups) saveData.collectedPickups = [];
+      if (saveData.collectedPickups.includes(p.id)) {
+        if (p.propGroup) p.propGroup.setVisible(false);
+        if (p.light) p.light.enabled = false;
+        level.interactables = level.interactables.filter(x => x !== p);
+        return;
+      }
+      if (itemDef.category !== 'story' && !saveData.inventory.includes(p.itemId) && getBackpackItems().length >= BACKPACK_CAPACITY) {
+        sound.playLocked();
+        showToast('کوله‌پشتی پر است! برخی تجهیزات را به صندوق انبار منتقل کنید.');
+        return;
+      }
+      saveData.collectedPickups.push(p.id);
       if (!saveData.inventory.includes(p.itemId)) saveData.inventory.push(p.itemId);
       if (p.itemId === 'battery') {
-        showToast(`${window.Levels.ITEMS[p.itemId].name} برداشته شد. برای شارژ به «کیف» بروید.`);
+        showToast(`${itemDef.name} برداشته شد. برای شارژ به «کیف» بروید.`);
       } else {
-        showToast(`${window.Levels.ITEMS[p.itemId].name} به کیف اضافه شد.`);
+        showToast(`${itemDef.name} به کیف اضافه شد.`);
       }
-      if (p.mesh) p.mesh.visible = false;
+      if (p.propGroup && p.propGroup.setVisible) p.propGroup.setVisible(false);
+      else if (p.mesh) p.mesh.visible = false;
       if (p.light) p.light.enabled = false;
       level.interactables = level.interactables.filter(x => x !== p);
       sound.playPickup();
       if (window.AndroidBridge && window.AndroidBridge.vibrate) window.AndroidBridge.vibrate(40);
       window.SaveSystem.save(saveData);
       updateObjectiveAfterEvent();
+      return;
+    }
+
+    if (p.type === 'storage') {
+      sound.playDoor(true);
+      openInventory('storage', true);
+      return;
+    }
+
+    if (p.type === 'npc') {
+      openDialogue(p);
       return;
     }
 
@@ -468,9 +761,16 @@
         return;
       }
       if (!saveData.unlockedDoors.includes(p.id)) saveData.unlockedDoors.push(p.id);
+      p.open = true;
+      if (p.collider) p.collider.enabled = false;
+      if (p.statusLight) p.statusLight.color = [0.2, 0.95, 0.45];
       sound.playDoor(true);
       if (p.nextChapter) {
         startChapter(p.nextChapter, true);
+      } else if (p.mesh) {
+        p.mesh.visible = false;
+        showToast('در باز شد.');
+        window.SaveSystem.save(saveData);
       }
       return;
     }
@@ -569,8 +869,27 @@
       flashLevel = flashLevel === 3 ? 1 : flashLevel + 1;
       $('btn-beam').textContent = flashLevel === 1 ? 'کم' : flashLevel === 2 ? 'متوسط' : 'قوی';
     };
-    $('btn-inv').onclick = () => { sound.playClick(); openInventory(); };
+    $('btn-inv').onclick = () => { sound.playClick(); openInventory('backpack', false); };
     $('inv-close').onclick = () => { sound.playClick(); $('screen-inv').classList.add('hidden'); mode = 'playing'; };
+    ['inv-tab-backpack', 'inv-tab-story', 'inv-tab-storage'].forEach((tid) => {
+      $(tid).onclick = () => {
+        sound.playClick();
+        combineMode = false; combineFirst = null;
+        invTab = $(tid).getAttribute('data-tab');
+        $('inv-msg').textContent = '';
+        renderInventory();
+      };
+    });
+    $('inv-examine-btn').onclick = () => {
+      if (selectedInvId) openExamineModal(selectedInvId);
+    };
+    $('ex-close').onclick = $('ex-ok').onclick = () => {
+      sound.playClick();
+      $('screen-examine').classList.add('hidden');
+    };
+    $('dlg-next').onclick = () => { sound.playClick(); advanceDialogue(); };
+    $('dlg-close').onclick = () => { sound.playClick(); closeDialogue(); };
+    $('cs-skip').onclick = () => { sound.playClick(); endCutscene(); };
     $('inv-use-btn').onclick = () => {
       if (selectedInvId === 'battery') {
         const idx = saveData.inventory.indexOf('battery');
@@ -595,6 +914,7 @@
       }
     };
     $('inv-combine-btn').onclick = () => {
+      if (invTab !== 'backpack') return;
       if (!combineMode) {
         combineMode = true;
         combineFirst = selectedInvId;
@@ -604,6 +924,28 @@
         combineFirst = null;
         $('inv-msg').textContent = '';
       }
+      renderInventory();
+    };
+    $('inv-stash-btn').onclick = () => {
+      if (!atStorageCrate || !selectedInvId) return;
+      if (!saveData.storage) saveData.storage = [];
+      if (invTab === 'storage') {
+        if (getBackpackItems().length >= BACKPACK_CAPACITY) {
+          sound.playLocked();
+          $('inv-msg').textContent = 'کوله‌پشتی پر است!';
+          return;
+        }
+        saveData.storage = saveData.storage.filter(x => x !== selectedInvId);
+        if (!saveData.inventory.includes(selectedInvId)) saveData.inventory.push(selectedInvId);
+        sound.playPickup();
+        $('inv-msg').textContent = 'آیتم به کوله‌پشتی منتقل شد.';
+      } else if (selectedInvId !== 'flashlight' && !isStoryItem(selectedInvId)) {
+        saveData.inventory = saveData.inventory.filter(x => x !== selectedInvId);
+        if (!saveData.storage.includes(selectedInvId)) saveData.storage.push(selectedInvId);
+        sound.playPickup();
+        $('inv-msg').textContent = 'آیتم در صندوق انبار ذخیره شد.';
+      }
+      window.SaveSystem.save(saveData);
       renderInventory();
     };
 
@@ -621,7 +963,7 @@
     $('btn-retry').onclick = () => { sound.playClick(); $('screen-fail').classList.add('hidden'); startChapter(currentChapter, false); };
     $('btn-fail-menu').onclick = () => { sound.playClick(); openMenu(); };
     $('end-menu-btn').onclick = () => { sound.playClick(); openMenu(); };
-    $('end-replay-btn').onclick = () => { sound.playClick(); startChapter(5, true); };
+    $('end-replay-btn').onclick = () => { sound.playClick(); startChapter(6, true); };
 
     $('prompt-btn').onclick = handleInteract;
     $('btn-use').onclick = handleInteract;
@@ -739,6 +1081,9 @@
 
     // Android native back-button handler
     window.onAndroidBack = () => {
+      if (!$('fx-cutscene').classList.contains('hidden')) { endCutscene(); return true; }
+      if (!$('screen-examine').classList.contains('hidden')) { $('screen-examine').classList.add('hidden'); return true; }
+      if (!$('screen-dialogue').classList.contains('hidden')) { closeDialogue(); return true; }
       if (!$('screen-puzzle').classList.contains('hidden')) {
         if (window.Puzzles && window.Puzzles.cancelActive) window.Puzzles.cancelActive();
         $('screen-puzzle').classList.add('hidden');
@@ -783,6 +1128,26 @@
     // Animated dust motes over photorealistic AAA menu key art (zero blocky cubes, low GPU draw)
     if (mode === 'menu') {
       drawMenuParticles(dt);
+      return;
+    }
+
+    // In-Engine Cutscene camera glide
+    if (mode === 'cutscene' && activeCutscene) {
+      activeCutscene.t += dt;
+      const cs = activeCutscene.cs;
+      const u = Math.min(1, activeCutscene.t / Math.max(0.5, cs.duration || 4.0));
+      const s = u * u * (3 - 2 * u); // smoothstep
+      const cx = cs.from[0] + (cs.to[0] - cs.from[0]) * s;
+      const cy = cs.from[1] + (cs.to[1] - cs.from[1]) * s;
+      const cz = cs.from[2] + (cs.to[2] - cs.from[2]) * s;
+      const lx = cs.from[3] + (cs.to[3] - cs.from[3]) * s;
+      const ly = cs.from[4] + (cs.to[4] - cs.from[4]) * s;
+      const lz = cs.from[5] + (cs.to[5] - cs.from[5]) * s;
+      const dx = lx - cx, dy = ly - cy, dz = lz - cz;
+      const dl = Math.hypot(dx, dy, dz) || 1;
+      engine.render(elapsed, dt, { x: cx, y: cy, z: cz, fx: dx / dl, fy: dy / dl, fz: dz / dl },
+        { x: cx, y: cy - 0.1, z: cz, dx: dx / dl, dy: dy / dl, dz: dz / dl, intensity: 0.7, range: 16 });
+      if (u >= 1) endCutscene();
       return;
     }
 

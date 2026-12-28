@@ -6,14 +6,20 @@
   const SAVE_VERSION = 1;
 
   const DEFAULT_SAVE = {
-    version: SAVE_VERSION,
+    version: 2,
     chapter: 1,
     maxUnlockedChapter: 1,
     checkpoint: { x: 0, y: 0, z: 4.5, yaw: 0 },
     inventory: ['flashlight'],
+    collectedPickups: [],
+    storage: [],
+    examinedItems: [],
     notesRead: [],
     completedPuzzles: [],
     unlockedDoors: [],
+    npcsMet: [],
+    dialogFlags: {},
+    cutscenesSeen: [],
     battery: 100,
     endingsUnlocked: [],
     settings: {
@@ -36,10 +42,10 @@
   function sanitizeSave(raw) {
     const out = deepClone(DEFAULT_SAVE);
     if (!raw || typeof raw !== 'object') return out;
-    if (typeof raw.chapter === 'number' && raw.chapter >= 1 && raw.chapter <= 5) {
+    if (typeof raw.chapter === 'number' && raw.chapter >= 1 && raw.chapter <= 6) {
       out.chapter = Math.floor(raw.chapter);
     }
-    if (typeof raw.maxUnlockedChapter === 'number' && raw.maxUnlockedChapter >= 1 && raw.maxUnlockedChapter <= 5) {
+    if (typeof raw.maxUnlockedChapter === 'number' && raw.maxUnlockedChapter >= 1 && raw.maxUnlockedChapter <= 6) {
       out.maxUnlockedChapter = Math.max(out.chapter, Math.floor(raw.maxUnlockedChapter));
     }
     if (raw.checkpoint && typeof raw.checkpoint.x === 'number' && typeof raw.checkpoint.z === 'number') {
@@ -54,10 +60,20 @@
       out.inventory = Array.from(new Set(raw.inventory.filter(x => typeof x === 'string')));
       if (!out.inventory.includes('flashlight')) out.inventory.unshift('flashlight');
     }
-    if (Array.isArray(raw.notesRead)) out.notesRead = raw.notesRead.filter(x => typeof x === 'string');
-    if (Array.isArray(raw.completedPuzzles)) out.completedPuzzles = raw.completedPuzzles.filter(x => typeof x === 'string');
-    if (Array.isArray(raw.unlockedDoors)) out.unlockedDoors = raw.unlockedDoors.filter(x => typeof x === 'string');
-    if (Array.isArray(raw.endingsUnlocked)) out.endingsUnlocked = raw.endingsUnlocked.filter(x => typeof x === 'string');
+    if (Array.isArray(raw.collectedPickups)) out.collectedPickups = Array.from(new Set(raw.collectedPickups.filter(x => typeof x === 'string')));
+    if (Array.isArray(raw.storage)) out.storage = Array.from(new Set(raw.storage.filter(x => typeof x === 'string')));
+    if (Array.isArray(raw.examinedItems)) out.examinedItems = Array.from(new Set(raw.examinedItems.filter(x => typeof x === 'string')));
+    if (Array.isArray(raw.notesRead)) out.notesRead = Array.from(new Set(raw.notesRead.filter(x => typeof x === 'string')));
+    if (Array.isArray(raw.completedPuzzles)) out.completedPuzzles = Array.from(new Set(raw.completedPuzzles.filter(x => typeof x === 'string')));
+    if (Array.isArray(raw.unlockedDoors)) out.unlockedDoors = Array.from(new Set(raw.unlockedDoors.filter(x => typeof x === 'string')));
+    if (Array.isArray(raw.npcsMet)) out.npcsMet = Array.from(new Set(raw.npcsMet.filter(x => typeof x === 'string')));
+    if (Array.isArray(raw.cutscenesSeen)) out.cutscenesSeen = Array.from(new Set(raw.cutscenesSeen.filter(x => typeof x === 'string')));
+    if (raw.dialogFlags && typeof raw.dialogFlags === 'object') {
+      const cleanFlags = {};
+      Object.keys(raw.dialogFlags).forEach((k) => { if (typeof raw.dialogFlags[k] === 'boolean') cleanFlags[k] = raw.dialogFlags[k]; });
+      out.dialogFlags = cleanFlags;
+    }
+    if (Array.isArray(raw.endingsUnlocked)) out.endingsUnlocked = Array.from(new Set(raw.endingsUnlocked.filter(x => typeof x === 'string')));
     if (typeof raw.battery === 'number' && isFinite(raw.battery)) {
       out.battery = Math.max(0, Math.min(100, raw.battery));
     }

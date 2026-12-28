@@ -1,4 +1,4 @@
-/* THE LAST STATION - Chapter 3 Mysterious Entity: Reconstructed 36-Part Articulated Horror Predator & Spatial 8-State AI */
+/* THE LAST STATION - Subject 09: Redesigned Bio-Canister / Jerrycan-Inspired Horror Creature & 8-State Spatial AI */
 (function (global) {
   'use strict';
 
@@ -24,13 +24,13 @@
       this.wpIndex = 0;
       this.lastKnown = null;
       this.stateTimer = 0;
-      this.patrolSpeed = 1.95;
-      this.investigateSpeed = 2.65;
+      this.patrolSpeed = 1.9;
+      this.investigateSpeed = 2.6;
       this.chaseSpeed = 3.55;
       this.curSpeed = 0;
-      this.sightRange = 15.0;
-      this.hearingRange = 13.5;
-      this.catchDist = 1.15;
+      this.sightRange = 15.5;
+      this.hearingRange = 14.0;
+      this.catchDist = 1.18;
       this.lungeAmount = 0;
       this.animTime = 0;
       this.stepPhase = 0;
@@ -59,114 +59,135 @@
       this.stuckTimer = 0;
       this.lastKnown = null;
       this.alertedOnce = false;
+      this.patrolSpeed = config.patrolSpeed || 1.9;
+      this.chaseSpeed = config.chaseSpeed || 3.55;
       this._buildModel();
     }
 
+    /* Original Bio-Canister / Jerrycan Horror Creature («سوژه ۰۹»):
+       Corrugated steel pressurized barrel/jerrycan torso, riveted ribs, side handle,
+       pressure gauge valve, fractured hazard vent, welded gas-mask skull with
+       deeply inset shuttered crimson optic lenses & serrated jaw, two asymmetric
+       hydraulic/rusted manipulator arms with tearing claws, and digitigrade legs. */
     _buildModel() {
       const e = this.engine;
-      const flesh = [0.68, 0.58, 0.62];
-      const darkFlesh = [0.42, 0.36, 0.42];
-      const bone = [0.66, 0.62, 0.56];
-      const clawCol = [0.16, 0.12, 0.14];
-      const add = (opts) => e.addMesh(Object.assign({
-        tex: 'enemyFlesh', roughness: 0.32, metallic: 0.12,
-        specPower: 58, specStrength: 0.78, color: flesh, keepVisible: true
-      }, opts));
+      const barrelMat = { tex: 'monsterBarrel', roughness: 0.52, metallic: 0.68, specPower: 42, specStrength: 0.72, color: [0.88, 0.86, 0.80] };
+      const rustMat   = { tex: 'rustPipe',      roughness: 0.66, metallic: 0.72, specPower: 34, specStrength: 0.58, color: [0.76, 0.52, 0.40] };
+      const darkSteel = { tex: 'trainSteel',    roughness: 0.36, metallic: 0.88, specPower: 64, specStrength: 0.88, color: [0.28, 0.30, 0.32] };
+      const brassMat  = { tex: 'brassKey',      roughness: 0.30, metallic: 0.90, specPower: 60, specStrength: 0.84, color: [0.82, 0.66, 0.36] };
+      const fleshMat  = { tex: 'enemyFlesh',    roughness: 0.38, metallic: 0.14, specPower: 48, specStrength: 0.65, color: [0.56, 0.44, 0.46] };
 
-      // Grounded soft contact shadow tracking beneath creature
-      this.shadowBlob = e.addMesh({
+      const add = (opts) => e.addMesh(Object.assign({ keepVisible: true }, opts));
+
+      this.shadowBlob = add({
         geo: 'plane', tex: 'shadowBlob',
         pos: [this.pos.x, 0.018, this.pos.z],
-        scale: [1.55, 1.55, 1],
+        scale: [1.75, 1.85, 1],
         rot: [-Math.PI / 2, 0, 0],
-        alpha: 0.85, unlit: true, keepVisible: true
+        alpha: 0.88, unlit: true
       });
 
       this.parts = {
-        // Articulated core, scapula blades & protruding dorsal vertebrae chain (Ref 06)
-        pelvis: add({ geo: 'box', scale: [0.42, 0.24, 0.26], color: darkFlesh }),
-        abdomen: add({ geo: 'cyl', scale: [0.32, 0.44, 0.24], color: darkFlesh }),
-        torso: add({ geo: 'box', scale: [0.56, 0.54, 0.34], color: flesh }),
-        ribs: add({ geo: 'box', scale: [0.68, 0.36, 0.38], color: [0.48, 0.40, 0.44] }),
-        collar: add({ geo: 'box', scale: [0.76, 0.13, 0.26], color: bone }),
-        scapulaL: add({ geo: 'box', scale: [0.18, 0.28, 0.10], color: bone }),
-        scapulaR: add({ geo: 'box', scale: [0.18, 0.28, 0.10], color: bone }),
-        spine1: add({ geo: 'box', scale: [0.08, 0.16, 0.20], color: bone }),
-        spine2: add({ geo: 'box', scale: [0.07, 0.19, 0.24], color: bone }),
-        spine3: add({ geo: 'box', scale: [0.06, 0.16, 0.20], color: bone }),
-        spine4: add({ geo: 'box', scale: [0.05, 0.14, 0.16], color: bone }),
+        // ---- Asymmetric Corrugated Jerrycan / Bio-Barrel Torso ----
+        pelvis:      add(Object.assign({ geo: 'cyl', scale: [0.52, 0.24, 0.40] }, darkSteel)),
+        bellyCan:    add(Object.assign({ geo: 'cyl', scale: [0.68, 0.86, 0.54] }, barrelMat)),
+        jerryPack:   add(Object.assign({ geo: 'box', scale: [0.62, 0.72, 0.32] }, barrelMat)),
+        // 3 heavy pressed reinforcing steel barrel hoops
+        hoopLow:     add(Object.assign({ geo: 'cyl', scale: [0.74, 0.075, 0.60] }, rustMat)),
+        hoopMid:     add(Object.assign({ geo: 'cyl', scale: [0.76, 0.085, 0.62] }, rustMat)),
+        hoopTop:     add(Object.assign({ geo: 'cyl', scale: [0.71, 0.075, 0.57] }, rustMat)),
+        // Irregular bolted front hatch plate + glowing cracked leakage slit
+        hatchPlate:  add(Object.assign({ geo: 'box', scale: [0.38, 0.42, 0.08] }, darkSteel)),
+        coreCrack:   add({ geo: 'box', tex: 'white', scale: [0.06, 0.32, 0.06], color: [1, 0.16, 0.1], emissive: [2.4, 0.22, 0.10], unlit: true }),
+        // Jerrycan top carry handle, pouring spout & brass valve gauge on shoulders
+        handleTop:   add(Object.assign({ geo: 'box', scale: [0.34, 0.065, 0.07] }, darkSteel)),
+        handleStL:   add(Object.assign({ geo: 'box', scale: [0.06, 0.16, 0.065] }, darkSteel)),
+        handleStR:   add(Object.assign({ geo: 'box', scale: [0.06, 0.16, 0.065] }, darkSteel)),
+        spoutTank:   add(Object.assign({ geo: 'cyl', scale: [0.16, 0.38, 0.16] }, brassMat)),
+        valveWheel:  add(Object.assign({ geo: 'cyl', scale: [0.24, 0.04, 0.24] }, { tex: 'trainSteel', color: [0.78, 0.16, 0.14], metallic: 0.72, roughness: 0.42 })),
+        sideExhaust: add(Object.assign({ geo: 'cyl', scale: [0.13, 0.48, 0.13] }, rustMat)),
 
-        // Tattered hanging rags / trailing organic tendrils
-        ragL: add({ geo: 'plane', tex: 'enemyFlesh', scale: [0.18, 0.54, 1], color: [0.16, 0.13, 0.16], doubleSided: true }),
-        ragR: add({ geo: 'plane', tex: 'enemyFlesh', scale: [0.18, 0.52, 1], color: [0.14, 0.12, 0.15], doubleSided: true }),
+        // ---- Welded Canister / Gas-Mask Skull & Menacing Crimson Optics ----
+        neckHose:    add(Object.assign({ geo: 'cyl', scale: [0.24, 0.30, 0.24] }, fleshMat)),
+        collarRim:   add(Object.assign({ geo: 'cyl', scale: [0.46, 0.11, 0.44] }, darkSteel)),
+        headShell:   add(Object.assign({ geo: 'cyl', scale: [0.38, 0.44, 0.36] }, barrelMat)),
+        headDome:    add(Object.assign({ geo: 'sphere', scale: [0.39, 0.26, 0.38] }, rustMat)),
+        cheekL:      add(Object.assign({ geo: 'box', scale: [0.14, 0.26, 0.22] }, darkSteel)),
+        cheekR:      add(Object.assign({ geo: 'box', scale: [0.16, 0.28, 0.24] }, darkSteel)),
+        hornL:       add(Object.assign({ geo: 'cyl', scale: [0.075, 0.34, 0.075] }, brassMat)),
+        hornR:       add(Object.assign({ geo: 'cyl', scale: [0.06, 0.24, 0.06] }, rustMat)),
+        browGuard:   add(Object.assign({ geo: 'box', scale: [0.38, 0.08, 0.16] }, darkSteel)),
+        // Deep recessed dark optic housings + crimson glowing eyes
+        socketL:     add({ geo: 'cyl', tex: 'white', scale: [0.115, 0.08, 0.115], color: [0.03, 0.01, 0.02], unlit: true }),
+        socketR:     add({ geo: 'cyl', tex: 'white', scale: [0.105, 0.08, 0.105], color: [0.03, 0.01, 0.02], unlit: true }),
+        eyeL:        add({ geo: 'sphere', tex: 'white', scale: [0.070, 0.048, 0.048], color: [1, 0.2, 0.1], emissive: [3.2, 0.28, 0.12], unlit: true }),
+        eyeR:        add({ geo: 'sphere', tex: 'white', scale: [0.062, 0.042, 0.046], color: [1, 0.18, 0.1], emissive: [3.0, 0.26, 0.12], unlit: true }),
+        // Hinged grille muzzle jaw & serrated metallic fangs
+        jawClamp:    add(Object.assign({ geo: 'box', scale: [0.26, 0.18, 0.26] }, darkSteel)),
+        snoutFilter: add(Object.assign({ geo: 'cyl', scale: [0.14, 0.18, 0.14] }, rustMat)),
+        teethUp:     add(Object.assign({ geo: 'box', scale: [0.20, 0.06, 0.06] }, { tex: 'brassKey', color: [0.85, 0.78, 0.62] })),
+        teethLo:     add(Object.assign({ geo: 'box', scale: [0.18, 0.06, 0.06] }, { tex: 'brassKey', color: [0.80, 0.72, 0.56] })),
 
-        // Sculpted skull, sunken sockets, brow ridge, gaping jaw & fangs
-        neck: add({ geo: 'cyl', scale: [0.16, 0.26, 0.18], color: darkFlesh }),
-        head: add({ geo: 'sphere', scale: [0.38, 0.46, 0.42], color: [0.74, 0.66, 0.68] }),
-        brow: add({ geo: 'box', scale: [0.34, 0.08, 0.15], color: darkFlesh }),
-        socketL: add({ geo: 'sphere', scale: [0.10, 0.08, 0.05], color: [0.04, 0.02, 0.03], unlit: true }),
-        socketR: add({ geo: 'sphere', scale: [0.10, 0.08, 0.05], color: [0.04, 0.02, 0.03], unlit: true }),
-        eyeL: add({ geo: 'sphere', scale: [0.055, 0.044, 0.042], color: [1, 0.22, 0.12], emissive: [2.8, 0.32, 0.16], unlit: true }),
-        eyeR: add({ geo: 'sphere', scale: [0.055, 0.044, 0.042], color: [1, 0.22, 0.12], emissive: [2.8, 0.32, 0.16], unlit: true }),
-        jaw: add({ geo: 'box', scale: [0.22, 0.20, 0.24], color: [0.13, 0.07, 0.09] }),
-        upperFangs: add({ geo: 'box', scale: [0.16, 0.055, 0.06], color: [0.88, 0.84, 0.74], emissive: [0.06, 0.04, 0.03] }),
-        lowerFangs: add({ geo: 'box', scale: [0.14, 0.055, 0.06], color: [0.82, 0.78, 0.68], emissive: [0.05, 0.04, 0.03] }),
+        // ---- Two Asymmetric Modeled Hydraulic / Rusted Manipulator Arms ----
+        pauldronL:   add(Object.assign({ geo: 'sphere', scale: [0.30, 0.24, 0.28] }, rustMat)),
+        pauldronR:   add(Object.assign({ geo: 'sphere', scale: [0.36, 0.28, 0.34] }, barrelMat)),
+        upperArmL:   add(Object.assign({ geo: 'cyl', scale: [0.14, 0.62, 0.14] }, fleshMat)),
+        upperArmR:   add(Object.assign({ geo: 'cyl', scale: [0.165, 0.68, 0.165] }, darkSteel)),
+        elbowL:      add(Object.assign({ geo: 'sphere', scale: [0.15, 0.15, 0.15] }, brassMat)),
+        elbowR:      add(Object.assign({ geo: 'sphere', scale: [0.175, 0.175, 0.175] }, brassMat)),
+        foreArmL:    add(Object.assign({ geo: 'cyl', scale: [0.125, 0.68, 0.125] }, darkSteel)),
+        foreArmR:    add(Object.assign({ geo: 'cyl', scale: [0.15, 0.74, 0.15] }, rustMat)),
+        wristBraceR: add(Object.assign({ geo: 'cyl', scale: [0.185, 0.12, 0.185] }, darkSteel)),
+        palmL:       add(Object.assign({ geo: 'box', scale: [0.15, 0.16, 0.11] }, rustMat)),
+        palmR:       add(Object.assign({ geo: 'box', scale: [0.18, 0.18, 0.13] }, darkSteel)),
+        // 3 elongated curved talons per hand (right hand oversized predator claw!)
+        clawL1:      add(Object.assign({ geo: 'box', scale: [0.036, 0.30, 0.042] }, darkSteel)),
+        clawL2:      add(Object.assign({ geo: 'box', scale: [0.036, 0.34, 0.042] }, darkSteel)),
+        clawL3:      add(Object.assign({ geo: 'box', scale: [0.036, 0.28, 0.042] }, darkSteel)),
+        clawR1:      add(Object.assign({ geo: 'box', scale: [0.044, 0.36, 0.048] }, brassMat)),
+        clawR2:      add(Object.assign({ geo: 'box', scale: [0.046, 0.42, 0.050] }, darkSteel)),
+        clawR3:      add(Object.assign({ geo: 'box', scale: [0.042, 0.34, 0.046] }, rustMat)),
 
-        // Ball-jointed stalking arms + elbows + palms + triple elongated razor claws
-        shoulderL: add({ geo: 'sphere', scale: [0.23, 0.21, 0.23], color: flesh }),
-        shoulderR: add({ geo: 'sphere', scale: [0.23, 0.21, 0.23], color: flesh }),
-        upperArmL: add({ geo: 'cyl', scale: [0.125, 0.60, 0.125], color: darkFlesh }),
-        upperArmR: add({ geo: 'cyl', scale: [0.125, 0.60, 0.125], color: darkFlesh }),
-        elbowL: add({ geo: 'sphere', scale: [0.135, 0.135, 0.135], color: bone }),
-        elbowR: add({ geo: 'sphere', scale: [0.135, 0.135, 0.135], color: bone }),
-        foreArmL: add({ geo: 'cyl', scale: [0.105, 0.66, 0.105], color: flesh }),
-        foreArmR: add({ geo: 'cyl', scale: [0.105, 0.66, 0.105], color: flesh }),
-        palmL: add({ geo: 'box', scale: [0.13, 0.14, 0.10], color: darkFlesh }),
-        palmR: add({ geo: 'box', scale: [0.13, 0.14, 0.10], color: darkFlesh }),
-        clawL1: add({ geo: 'box', scale: [0.032, 0.28, 0.036], color: clawCol }),
-        clawL2: add({ geo: 'box', scale: [0.032, 0.32, 0.036], color: clawCol }),
-        clawL3: add({ geo: 'box', scale: [0.032, 0.26, 0.036], color: clawCol }),
-        clawR1: add({ geo: 'box', scale: [0.032, 0.28, 0.036], color: clawCol }),
-        clawR2: add({ geo: 'box', scale: [0.032, 0.32, 0.036], color: clawCol }),
-        clawR3: add({ geo: 'box', scale: [0.032, 0.26, 0.036], color: clawCol }),
-
-        // Articulated crouching legs with kneecaps & clawed feet
-        thighL: add({ geo: 'cyl', scale: [0.16, 0.56, 0.16], color: darkFlesh }),
-        thighR: add({ geo: 'cyl', scale: [0.16, 0.56, 0.16], color: darkFlesh }),
-        kneeL: add({ geo: 'sphere', scale: [0.15, 0.14, 0.15], color: bone }),
-        kneeR: add({ geo: 'sphere', scale: [0.15, 0.14, 0.15], color: bone }),
-        calfL: add({ geo: 'cyl', scale: [0.12, 0.54, 0.12], color: flesh }),
-        calfR: add({ geo: 'cyl', scale: [0.12, 0.54, 0.12], color: flesh }),
-        footL: add({ geo: 'box', scale: [0.16, 0.09, 0.32], color: clawCol }),
-        footR: add({ geo: 'box', scale: [0.16, 0.09, 0.32], color: clawCol })
+        // ---- Digitigrade Heavy Striding Legs with Knee Pistons & Clawed Boots ----
+        thighL:      add(Object.assign({ geo: 'cyl', scale: [0.185, 0.56, 0.185] }, fleshMat)),
+        thighR:      add(Object.assign({ geo: 'cyl', scale: [0.195, 0.56, 0.195] }, fleshMat)),
+        kneeL:       add(Object.assign({ geo: 'sphere', scale: [0.165, 0.16, 0.165] }, darkSteel)),
+        kneeR:       add(Object.assign({ geo: 'sphere', scale: [0.165, 0.16, 0.165] }, darkSteel)),
+        shinGuardL:  add(Object.assign({ geo: 'box', scale: [0.17, 0.42, 0.18] }, rustMat)),
+        shinGuardR:  add(Object.assign({ geo: 'box', scale: [0.18, 0.44, 0.19] }, rustMat)),
+        footL:       add(Object.assign({ geo: 'box', scale: [0.22, 0.12, 0.38] }, darkSteel)),
+        footR:       add(Object.assign({ geo: 'box', scale: [0.22, 0.12, 0.38] }, darkSteel))
       };
 
       this.auraLight = e.addLight({
-        pos: [this.pos.x, 1.75, this.pos.z],
-        color: [0.95, 0.14, 0.12],
-        range: 6.2,
-        pulse: 3.0
+        pos: [this.pos.x, 1.8, this.pos.z],
+        color: [1.0, 0.14, 0.10],
+        range: 6.8,
+        pulse: 3.1
       });
       this._syncModel();
     }
 
     _syncModel() {
       if (!this.parts) return;
+      const P = this.parts;
       const x = this.pos.x, y = this.pos.y, z = this.pos.z;
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const rx = cy, rz = -sy;
 
-      const moveFactor = Math.min(1, this.curSpeed / 2.2);
+      const moveFactor = Math.min(1, this.curSpeed / 2.1);
       const isChase = this.state === AI_STATE.CHASE;
       const isSearch = this.state === AI_STATE.SEARCH || this.state === AI_STATE.HEAR_SOUND;
       const lunge = this.lungeAmount;
       const s = Math.sin(this.stepPhase);
       const c = Math.cos(this.stepPhase);
-      const bob = moveFactor * (Math.abs(c) * 0.095 - 0.04) + (1 - moveFactor) * Math.sin(this.animTime * 1.9) * 0.032;
-      const breathe = Math.sin(this.animTime * (isChase ? 6.8 : 2.1)) * 0.026;
-      const hunch = (isChase ? 0.44 : (0.24 + moveFactor * 0.08)) + lunge * 0.28;
-      const twitch = isSearch ? Math.sin(this.animTime * 12.5) * 0.14 : Math.sin(this.animTime * 2.4) * 0.05;
-      const twist = s * 0.12 * moveFactor;
+      // Heavy asymmetric industrial limp gait
+      const limp = moveFactor * Math.max(0, s) * 0.055;
+      const bob = moveFactor * (Math.abs(c) * 0.10 - 0.045) - limp + (1 - moveFactor) * Math.sin(this.animTime * 1.8) * 0.036;
+      const breathe = Math.sin(this.animTime * (isChase ? 7.2 : 2.1)) * 0.028;
+      const hunch = (isChase ? 0.42 : (0.18 + moveFactor * 0.08)) + lunge * 0.28;
+      const twitch = isSearch ? Math.sin(this.animTime * 10.5) * 0.22 : Math.sin(this.animTime * 2.2) * 0.06;
+      const twist = s * 0.14 * moveFactor;
 
       const setP = (m, lx, ly, lz, rotX = 0, rotY = 0, rotZ = 0) => {
         m.pos[0] = x + rx * lx + sy * lz;
@@ -177,114 +198,119 @@
         m.rot[2] = rotZ;
       };
 
-      // Update grounded contact shadow
       if (this.shadowBlob) {
-        this.shadowBlob.pos[0] = x + sy * 0.08;
+        this.shadowBlob.pos[0] = x + sy * 0.1;
         this.shadowBlob.pos[1] = 0.018;
-        this.shadowBlob.pos[2] = z + cy * 0.08;
-        const sc = 1.48 + (isChase ? 0.26 : 0) + lunge * 0.35 - bob * 0.5;
+        this.shadowBlob.pos[2] = z + cy * 0.1;
+        const sc = 1.65 + (isChase ? 0.28 : 0) + lunge * 0.35 - bob * 0.4;
         this.shadowBlob.scale[0] = sc;
-        this.shadowBlob.scale[1] = sc * 1.18;
+        this.shadowBlob.scale[1] = sc * 1.15;
       }
 
-      // Core spine & shoulder blades
-      setP(this.parts.pelvis, 0, 0.96 + bob, -0.02, hunch * 0.35, -twist * 0.6, s * 0.04 * moveFactor);
-      setP(this.parts.abdomen, 0, 1.21 + bob, 0.04, hunch * 0.68, twist * 0.3, s * 0.05 * moveFactor);
-      setP(this.parts.torso, 0, 1.48 + bob + breathe, 0.14 + lunge * 0.12, hunch, twist, -s * 0.06 * moveFactor);
-      setP(this.parts.ribs, 0, 1.56 + bob + breathe, 0.18 + lunge * 0.14, hunch, twist, -s * 0.06 * moveFactor);
-      setP(this.parts.collar, 0, 1.72 + bob + breathe, 0.22 + lunge * 0.16, hunch * 0.85, twist * 1.1, 0);
-      setP(this.parts.scapulaL, -0.22, 1.62 + bob + breathe, -0.04 + lunge * 0.08, hunch - 0.18, twist + 0.24, 0.18);
-      setP(this.parts.scapulaR, 0.22, 1.62 + bob + breathe, -0.04 + lunge * 0.08, hunch - 0.18, twist - 0.24, -0.18);
+      // ---- Barrel / Jerrycan Core Torso ----
+      setP(P.pelvis, 0, 0.94 + bob, -0.02, hunch * 0.28, -twist * 0.5, s * 0.05 * moveFactor);
+      setP(P.bellyCan, 0, 1.44 + bob + breathe, 0.08 + lunge * 0.10, hunch, twist, -s * 0.065 * moveFactor);
+      setP(P.jerryPack, 0, 1.50 + bob + breathe, -0.22 + lunge * 0.05, hunch, twist, -s * 0.06 * moveFactor);
+      setP(P.hoopLow, 0, 1.14 + bob + breathe * 0.4, 0.02, hunch, twist, 0);
+      setP(P.hoopMid, 0, 1.44 + bob + breathe, 0.08 + lunge * 0.1, hunch, twist, 0);
+      setP(P.hoopTop, 0, 1.74 + bob + breathe, 0.14 + lunge * 0.12, hunch, twist, 0);
+      setP(P.hatchPlate, 0, 1.46 + bob + breathe, 0.34 + lunge * 0.12, hunch, twist, 0);
+      const glowPulse = isChase ? (3.5 + Math.sin(this.animTime * 18) * 1.0) : (1.8 + Math.sin(this.animTime * 3.0) * 0.5);
+      P.coreCrack.emissive[0] = glowPulse;
+      setP(P.coreCrack, 0.02, 1.46 + bob + breathe, 0.375 + lunge * 0.12, hunch, twist, 0.12);
 
-      // 4 protruding dorsal vertebrae spikes
-      setP(this.parts.spine1, 0, 1.26 + bob, -0.11, hunch - 0.42, twist * 0.3, 0);
-      setP(this.parts.spine2, 0, 1.44 + bob, -0.08, hunch - 0.34, twist * 0.6, 0);
-      setP(this.parts.spine3, 0, 1.62 + bob + breathe, -0.04, hunch - 0.26, twist * 0.9, 0);
-      setP(this.parts.spine4, 0, 1.78 + bob + breathe, 0.04, hunch - 0.20, twist, 0);
+      // Shoulders / Jerrycan Handle & Brass Valve Wheel
+      setP(P.handleTop, 0, 1.98 + bob + breathe, -0.14, hunch * 0.6, twist, 0);
+      setP(P.handleStL, -0.14, 1.88 + bob + breathe, -0.14, hunch * 0.6, twist, 0);
+      setP(P.handleStR, 0.14, 1.88 + bob + breathe, -0.14, hunch * 0.6, twist, 0);
+      setP(P.spoutTank, 0.28, 1.94 + bob + breathe, -0.10, hunch * 0.5, twist, -0.22);
+      setP(P.valveWheel, -0.34, 1.86 + bob + breathe, -0.12, Math.PI / 2, this.animTime * (isChase ? 4.2 : 0.65), 0.3);
+      setP(P.sideExhaust, -0.32, 1.96 + bob + breathe, -0.28, -0.15, twist, 0.22);
 
-      // Trailing tattered rags
-      const ragSway = Math.sin(this.animTime * 4.5 + moveFactor * 2) * 0.14 + moveFactor * 0.32;
-      setP(this.parts.ragL, -0.16, 0.72 + bob, -0.14, 0.18 + ragSway, twist, 0.12);
-      setP(this.parts.ragR, 0.16, 0.70 + bob, -0.15, 0.22 + ragSway * 0.85, -twist, -0.14);
-
-      // Sculpted skull, dark sockets, glowing eyes & snapping jaws
+      // ---- Head & Menacing Gas-Mask Optics ----
       const headZ = (isChase ? 0.44 : 0.34) + lunge * 0.22;
-      const headY = (isChase ? 1.86 : 1.97) + bob + breathe * 0.7 - lunge * 0.12;
-      setP(this.parts.neck, 0, headY - 0.16, headZ - 0.08, hunch * 0.9, twist * 0.9, 0);
-      setP(this.parts.head, 0, headY + 0.02, headZ, hunch * 0.55, twitch, Math.sin(this.animTime * 1.7) * 0.06);
-      setP(this.parts.brow, 0, headY + 0.10, headZ + 0.17, 0.28, twitch, 0);
-      setP(this.parts.socketL, -0.086, headY + 0.05, headZ + 0.19, 0, twitch, 0);
-      setP(this.parts.socketR, 0.086, headY + 0.05, headZ + 0.19, 0, twitch, 0);
+      const headY = (isChase ? 1.92 : 2.04) + bob + breathe * 0.8 - lunge * 0.10;
+      setP(P.collarRim, 0, headY - 0.19, headZ - 0.08, hunch * 0.85, twist * 0.9, 0);
+      setP(P.neckHose, 0, headY - 0.12, headZ - 0.06, hunch * 0.7, twist * 0.8, 0);
+      setP(P.headShell, 0, headY + 0.05, headZ, hunch * 0.42, twitch, Math.sin(this.animTime * 1.6) * 0.07);
+      setP(P.headDome, 0, headY + 0.24, headZ - 0.02, hunch * 0.4, twitch, 0);
+      setP(P.cheekL, -0.19, headY + 0.02, headZ + 0.08, 0.1, twitch + 0.25, 0.15);
+      setP(P.cheekR, 0.20, headY + 0.01, headZ + 0.09, 0.12, twitch - 0.25, -0.18);
+      setP(P.hornL, -0.22, headY + 0.32, headZ - 0.06, -0.35, twitch, 0.42);
+      setP(P.hornR, 0.21, headY + 0.28, headZ - 0.08, -0.28, twitch, -0.38);
+      setP(P.browGuard, 0, headY + 0.14, headZ + 0.17, 0.25, twitch, 0);
+      setP(P.socketL, -0.095, headY + 0.06, headZ + 0.17, Math.PI / 2, twitch, 0);
+      setP(P.socketR, 0.095, headY + 0.07, headZ + 0.17, Math.PI / 2, twitch, 0);
 
-      const eyePulse = isChase ? (3.6 + Math.sin(this.animTime * 16) * 0.9) : (2.3 + Math.sin(this.animTime * 3.1) * 0.4);
-      this.parts.eyeL.emissive[0] = eyePulse;
-      this.parts.eyeR.emissive[0] = eyePulse;
-      setP(this.parts.eyeL, -0.086, headY + 0.05, headZ + 0.21, 0, twitch, 0);
-      setP(this.parts.eyeR, 0.086, headY + 0.05, headZ + 0.21, 0, twitch, 0);
+      const eyeGlow = isChase ? (4.0 + Math.sin(this.animTime * 16) * 1.0) : (2.6 + Math.sin(this.animTime * 3.1) * 0.45);
+      P.eyeL.emissive[0] = eyeGlow;
+      P.eyeR.emissive[0] = eyeGlow;
+      setP(P.eyeL, -0.095, headY + 0.06, headZ + 0.215, 0, twitch, 0);
+      setP(P.eyeR, 0.095, headY + 0.07, headZ + 0.215, 0, twitch, 0);
 
-      const jawOpen = (isChase ? 0.48 : 0.14) + lunge * 0.36;
-      setP(this.parts.jaw, 0, headY - 0.14 - (isChase ? 0.04 : 0) - lunge * 0.04, headZ + 0.12, jawOpen, twitch, 0);
-      setP(this.parts.upperFangs, 0, headY - 0.055, headZ + 0.21, 0.08, twitch, 0);
-      setP(this.parts.lowerFangs, 0, headY - 0.15 - lunge * 0.05, headZ + 0.21, jawOpen * 0.85, twitch, 0);
+      const jawOpen = (isChase ? 0.50 : 0.15) + lunge * 0.38;
+      setP(P.jawClamp, 0, headY - 0.14 - lunge * 0.04, headZ + 0.14, jawOpen, twitch, 0);
+      setP(P.snoutFilter, 0, headY - 0.12, headZ + 0.25, Math.PI / 2 + jawOpen * 0.4, twitch, 0);
+      setP(P.teethUp, 0, headY - 0.06, headZ + 0.22, 0.08, twitch, 0);
+      setP(P.teethLo, 0, headY - 0.17 - lunge * 0.05, headZ + 0.22, jawOpen * 0.85, twitch, 0);
 
-      // Long stalking arms + articulated elbows + palms + 3-claw fans
-      const aL = -s * 0.52 * moveFactor - (isChase ? 0.62 : 0.12) - lunge * 0.58;
-      const aR = s * 0.52 * moveFactor - (isChase ? 0.62 : 0.12) - lunge * 0.42;
-      setP(this.parts.shoulderL, -0.40, 1.66 + bob + breathe, 0.18 + Math.sin(aL) * 0.06, hunch * 0.5, twist, 0.18);
-      setP(this.parts.shoulderR, 0.40, 1.66 + bob + breathe, 0.18 + Math.sin(aR) * 0.06, hunch * 0.5, twist, -0.18);
+      // ---- Asymmetric Heavy Hydraulic Arms + Tearing Claws ----
+      const aL = -s * 0.48 * moveFactor - (isChase ? 0.65 : 0.12) - lunge * 0.68;
+      const aR = s * 0.48 * moveFactor - (isChase ? 0.58 : 0.18) - lunge * 0.82;
+      setP(P.pauldronL, -0.46, 1.72 + bob + breathe, 0.12, hunch * 0.45, twist, 0.18);
+      setP(P.pauldronR, 0.49, 1.74 + bob + breathe, 0.14, hunch * 0.50, twist, -0.22);
 
-      setP(this.parts.upperArmL, -0.44, 1.38 + bob, 0.22 + Math.sin(aL) * 0.12, aL, twist * 0.5, 0.14);
-      setP(this.parts.upperArmR, 0.44, 1.38 + bob, 0.22 + Math.sin(aR) * 0.12, aR, twist * 0.5, -0.14);
+      setP(P.upperArmL, -0.50, 1.40 + bob, 0.18 + Math.sin(aL) * 0.14, aL, twist * 0.4, 0.14);
+      setP(P.upperArmR, 0.54, 1.38 + bob, 0.20 + Math.sin(aR) * 0.14, aR, twist * 0.4, -0.18);
 
-      const elLz = 0.24 + Math.sin(aL) * 0.28, elRz = 0.24 + Math.sin(aR) * 0.28;
-      setP(this.parts.elbowL, -0.46, 1.15 + bob, elLz, 0, 0, 0);
-      setP(this.parts.elbowR, 0.46, 1.15 + bob, elRz, 0, 0, 0);
+      const elLz = 0.22 + Math.sin(aL) * 0.28, elRz = 0.24 + Math.sin(aR) * 0.30;
+      setP(P.elbowL, -0.52, 1.12 + bob, elLz, 0, 0, 0);
+      setP(P.elbowR, 0.58, 1.08 + bob, elRz, 0, 0, 0);
 
-      const fL = aL - 0.58 - (isChase ? 0.30 : 0.0) - lunge * 0.35;
-      const fR = aR - 0.58 - (isChase ? 0.30 : 0.0) - lunge * 0.30;
-      const pLx = -0.51, pRx = 0.51;
-      const pLy = 0.66 + bob + lunge * 0.38, pRy = 0.66 + bob + lunge * 0.32;
-      const pLz = elLz + 0.30 + Math.sin(fL) * 0.18, pRz = elRz + 0.30 + Math.sin(fR) * 0.18;
+      const fL = aL - 0.52 - (isChase ? 0.32 : 0.0) - lunge * 0.36;
+      const fR = aR - 0.62 - (isChase ? 0.38 : 0.0) - lunge * 0.44;
+      const pLx = -0.56, pRx = 0.62;
+      const pLy = 0.62 + bob + lunge * 0.42, pRy = 0.56 + bob + lunge * 0.52;
+      const pLz = elLz + 0.32 + Math.sin(fL) * 0.18, pRz = elRz + 0.34 + Math.sin(fR) * 0.20;
 
-      setP(this.parts.foreArmL, -0.48, 0.94 + bob + lunge * 0.18, elLz + 0.14, fL, 0, 0.08);
-      setP(this.parts.foreArmR, 0.48, 0.94 + bob + lunge * 0.15, elRz + 0.14, fR, 0, -0.08);
+      setP(P.foreArmL, -0.54, 0.90 + bob + lunge * 0.18, elLz + 0.14, fL, 0, 0.08);
+      setP(P.foreArmR, 0.60, 0.86 + bob + lunge * 0.22, elRz + 0.16, fR, 0, -0.10);
+      setP(P.wristBraceR, 0.61, 0.72 + bob + lunge * 0.32, elRz + 0.24, fR, 0, -0.10);
+      setP(P.palmL, pLx, pLy, pLz, fL + 0.28, 0, 0.12);
+      setP(P.palmR, pRx, pRy, pRz, fR + 0.32, 0, -0.14);
 
-      setP(this.parts.palmL, pLx, pLy, pLz, fL + 0.28, 0, 0.1);
-      setP(this.parts.palmR, pRx, pRy, pRz, fR + 0.28, 0, -0.1);
+      setP(P.clawL1, pLx - 0.055, pLy - 0.16, pLz + 0.07, fL + 0.56, -0.15, 0.22);
+      setP(P.clawL2, pLx,         pLy - 0.19, pLz + 0.09, fL + 0.50, 0, 0.04);
+      setP(P.clawL3, pLx + 0.055, pLy - 0.15, pLz + 0.06, fL + 0.58, 0.15, -0.14);
+      setP(P.clawR1, pRx - 0.065, pRy - 0.20, pRz + 0.08, fR + 0.62, -0.18, 0.14);
+      setP(P.clawR2, pRx,         pRy - 0.23, pRz + 0.10, fR + 0.52, 0, -0.05);
+      setP(P.clawR3, pRx + 0.065, pRy - 0.19, pRz + 0.07, fR + 0.60, 0.18, -0.22);
 
-      // 3 elongated curved claws per hand fanning slightly outward
-      setP(this.parts.clawL1, pLx - 0.05, pLy - 0.15, pLz + 0.06, fL + 0.52, -0.15, 0.22);
-      setP(this.parts.clawL2, pLx,        pLy - 0.17, pLz + 0.08, fL + 0.48, 0, 0.05);
-      setP(this.parts.clawL3, pLx + 0.05, pLy - 0.14, pLz + 0.05, fL + 0.56, 0.15, -0.12);
-      setP(this.parts.clawR1, pRx - 0.05, pRy - 0.14, pRz + 0.05, fR + 0.56, -0.15, 0.12);
-      setP(this.parts.clawR2, pRx,        pRy - 0.17, pRz + 0.08, fR + 0.48, 0, -0.05);
-      setP(this.parts.clawR3, pRx + 0.05, pRy - 0.15, pRz + 0.06, fR + 0.52, 0.15, -0.22);
+      // ---- Digitigrade Hydraulic Legs ----
+      const lThigh = s * 0.44 * moveFactor;
+      const rThigh = -s * 0.44 * moveFactor;
+      const lLift = Math.max(0, c) * 0.15 * moveFactor;
+      const rLift = Math.max(0, -c) * 0.15 * moveFactor;
+      const lKnee = lThigh < 0 ? 0.44 * moveFactor : 0.14;
+      const rKnee = rThigh < 0 ? 0.44 * moveFactor : 0.14;
 
-      // Two-segment leg stride with spherical kneecaps & natural foot lift
-      const lThigh = s * 0.48 * moveFactor;
-      const rThigh = -s * 0.48 * moveFactor;
-      const lLift = Math.max(0, c) * 0.14 * moveFactor;
-      const rLift = Math.max(0, -c) * 0.14 * moveFactor;
-      const lKnee = lThigh < 0 ? 0.42 * moveFactor : 0.12;
-      const rKnee = rThigh < 0 ? 0.42 * moveFactor : 0.12;
-
-      setP(this.parts.thighL, -0.17, 0.68 + bob * 0.4, Math.sin(lThigh) * 0.08, lThigh, 0, 0);
-      setP(this.parts.thighR, 0.17, 0.68 + bob * 0.4, Math.sin(rThigh) * 0.08, rThigh, 0, 0);
-      setP(this.parts.kneeL, -0.17, 0.50 + lLift * 0.5, Math.sin(lThigh) * 0.22 + 0.04, 0, 0, 0);
-      setP(this.parts.kneeR, 0.17, 0.50 + rLift * 0.5, Math.sin(rThigh) * 0.22 + 0.04, 0, 0, 0);
-      setP(this.parts.calfL, -0.17, 0.29 + lLift, Math.sin(lThigh) * 0.26 - 0.08, lThigh + lKnee, 0, 0);
-      setP(this.parts.calfR, 0.17, 0.29 + rLift, Math.sin(rThigh) * 0.26 - 0.08, rThigh + rKnee, 0, 0);
-      setP(this.parts.footL, -0.17, 0.05 + lLift, Math.sin(lThigh) * 0.36 + 0.05, lLift * 0.9, 0, 0);
-      setP(this.parts.footR, 0.17, 0.05 + rLift, Math.sin(rThigh) * 0.36 + 0.05, rLift * 0.9, 0, 0);
+      setP(P.thighL, -0.21, 0.67 + bob * 0.4, Math.sin(lThigh) * 0.08, lThigh, 0, 0);
+      setP(P.thighR, 0.21, 0.67 + bob * 0.4, Math.sin(rThigh) * 0.08, rThigh, 0, 0);
+      setP(P.kneeL, -0.21, 0.49 + lLift * 0.5, Math.sin(lThigh) * 0.22 + 0.05, 0, 0, 0);
+      setP(P.kneeR, 0.21, 0.49 + rLift * 0.5, Math.sin(rThigh) * 0.22 + 0.05, 0, 0, 0);
+      setP(P.shinGuardL, -0.21, 0.28 + lLift, Math.sin(lThigh) * 0.26 - 0.06, lThigh + lKnee, 0, 0);
+      setP(P.shinGuardR, 0.21, 0.28 + rLift, Math.sin(rThigh) * 0.26 - 0.06, rThigh + rKnee, 0, 0);
+      setP(P.footL, -0.21, 0.06 + lLift, Math.sin(lThigh) * 0.36 + 0.06, lLift * 0.85, 0, 0);
+      setP(P.footR, 0.21, 0.06 + rLift, Math.sin(rThigh) * 0.36 + 0.06, rLift * 0.85, 0, 0);
 
       if (this.auraLight) {
         this.auraLight.pos[0] = x;
-        this.auraLight.pos[1] = 1.78 + bob;
+        this.auraLight.pos[1] = 1.82 + bob;
         this.auraLight.pos[2] = z;
-        this.auraLight.range = isChase ? 8.2 : 5.6;
-        this.auraLight.baseColor[0] = isChase ? 1.2 : 0.85;
-        this.auraLight.baseColor[1] = isChase ? 0.16 : 0.12;
-        this.auraLight.baseColor[2] = isChase ? 0.14 : 0.12;
+        this.auraLight.range = isChase ? 8.8 : 6.0;
+        this.auraLight.baseColor[0] = isChase ? 1.25 : 0.88;
+        this.auraLight.baseColor[1] = isChase ? 0.16 : 0.11;
+        this.auraLight.baseColor[2] = isChase ? 0.12 : 0.10;
       }
     }
 
@@ -294,7 +320,7 @@
       if (d <= Math.max(radius, this.hearingRange * 0.65) && this.state !== AI_STATE.CHASE) {
         this.lastKnown = { x: sx, z: sz };
         this.state = AI_STATE.HEAR_SOUND;
-        this.stateTimer = 0.65;
+        this.stateTimer = 0.7;
       }
     }
 
@@ -303,17 +329,15 @@
       const dx = tx - this.pos.x;
       const dz = tz - this.pos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 0.38) {
+      if (dist < 0.42) {
         this.curSpeed *= Math.max(0, 1 - dt * 8);
         return true;
       }
-
       this.curSpeed += (targetSpeed - this.curSpeed) * Math.min(1, dt * 6.0);
 
       let dirX = dx / dist;
       let dirZ = dz / dist;
 
-      // Anti-stuck detour check
       this.stuckTimer += dt;
       if (this.stuckTimer >= 0.7) {
         const moved = Math.hypot(this.pos.x - this.lastCheckPos.x, this.pos.z - this.lastCheckPos.z);
@@ -332,10 +356,10 @@
       }
 
       const desiredYaw = Math.atan2(dirX, dirZ);
-      this.yaw += angleDiff(this.yaw, desiredYaw) * Math.min(1, dt * (this.state === AI_STATE.CHASE ? 8.2 : 5.8));
+      this.yaw += angleDiff(this.yaw, desiredYaw) * Math.min(1, dt * (this.state === AI_STATE.CHASE ? 8.2 : 5.5));
       this.pos.x += dirX * this.curSpeed * dt;
       this.pos.z += dirZ * this.curSpeed * dt;
-      resolveCircleAABB(this.pos, 0.46, 2.0, colliders);
+      resolveCircleAABB(this.pos, 0.50, 2.0, colliders);
       return false;
     }
 
@@ -348,21 +372,19 @@
       const dz = player.z - this.pos.z;
       const dist = Math.hypot(dx, dz);
 
-      // Sight cone + wall occlusion check
       let seesPlayer = false;
       if (!player.hidden && dist < this.sightRange) {
         const toPlayerYaw = Math.atan2(dx, dz);
         const diff = Math.abs(global.Math3D.angleDiff(this.yaw, toPlayerYaw));
         const cone = player.flashOn ? 1.55 : (player.crouch ? 0.92 : 1.25);
-        if (diff < cone || dist < 3.4) {
+        if (diff < cone || dist < 3.5) {
           if (hasLineOfSight(this.pos.x, 1.55, this.pos.z, player.x, player.y + 1.25, player.z, colliders)) {
             seesPlayer = true;
           }
         }
       }
 
-      // Noise check (sprinting attracts from farther away)
-      if (!player.hidden && player.moving && !player.crouch && dist < (player.sprinting ? 12.2 : 5.0)) {
+      if (!player.hidden && player.moving && !player.crouch && dist < (player.sprinting ? 12.8 : 5.2)) {
         if (this.state !== AI_STATE.CHASE) {
           this.lastKnown = { x: player.x, z: player.z };
           this.state = AI_STATE.INVESTIGATE;
@@ -384,7 +406,7 @@
           if (this._moveToward(wp[0], wp[1], this.patrolSpeed, dt, colliders)) {
             this.wpIndex = (this.wpIndex + 1) % this.waypoints.length;
             this.state = AI_STATE.IDLE;
-            this.stateTimer = 1.3;
+            this.stateTimer = 1.4;
           }
           break;
         }
@@ -417,9 +439,7 @@
           this.yaw += Math.sin(this.animTime * 1.9) * dt * 1.65;
           this.stateTimer -= dt;
           if (seesPlayer) { this._enterChase(player, sound); break; }
-          if (this.stateTimer <= 0) {
-            this.state = AI_STATE.RETURN_TO_PATROL;
-          }
+          if (this.stateTimer <= 0) this.state = AI_STATE.RETURN_TO_PATROL;
           break;
 
         case AI_STATE.CHASE:
@@ -434,9 +454,7 @@
               break;
             }
           }
-          if (this.lastKnown) {
-            this._moveToward(this.lastKnown.x, this.lastKnown.z, this.chaseSpeed, dt, colliders);
-          }
+          if (this.lastKnown) this._moveToward(this.lastKnown.x, this.lastKnown.z, this.chaseSpeed, dt, colliders);
           break;
 
         case AI_STATE.LOSE_TARGET:
@@ -460,28 +478,24 @@
         }
       }
 
-      // Smooth predatory attack lunge anticipation when closing in
-      const targetLunge = (this.state === AI_STATE.CHASE && dist < 2.8 && !player.hidden) ? Math.min(1, (2.8 - dist) / 1.65) : 0;
+      const targetLunge = (this.state === AI_STATE.CHASE && dist < 2.9 && !player.hidden) ? Math.min(1, (2.9 - dist) / 1.7) : 0;
       this.lungeAmount += (targetLunge - this.lungeAmount) * Math.min(1, dt * 8.5);
 
-      // Advance gait phase proportional to actual ground speed (zero foot sliding!)
-      this.stepPhase += dt * (this.curSpeed * 2.55);
+      this.stepPhase += dt * (this.curSpeed * 2.45);
       const sign = Math.sin(this.stepPhase) >= 0 ? 1 : -1;
-      if (sign !== this.lastStepSign && this.curSpeed > 0.7 && dist < 15.0) {
+      if (sign !== this.lastStepSign && this.curSpeed > 0.6 && dist < 16.0) {
         this.lastStepSign = sign;
         if (sound && sound.playEnemyStep) {
-          // Compute true stereo pan (-1 left .. +1 right) relative to player camera heading
           const rx = Math.cos(player.yaw || 0), rz = -Math.sin(player.yaw || 0);
           const toEx = this.pos.x - player.x, toEz = this.pos.z - player.z;
           const invD = 1.0 / Math.max(0.5, dist);
           const pan = Math.max(-0.95, Math.min(0.95, (toEx * rx + toEz * rz) * invD));
-          sound.playEnemyStep(Math.max(0.08, 1 - dist / 15.0), pan);
+          sound.playEnemyStep(Math.max(0.08, 1 - dist / 16.0), pan);
         }
       }
 
       this._syncModel();
-      const caught = !player.hidden && dist < this.catchDist;
-      return { caught, distance: dist, state: this.state };
+      return { caught: !player.hidden && dist < this.catchDist, distance: dist, state: this.state };
     }
 
     _enterChase(player, sound) {
