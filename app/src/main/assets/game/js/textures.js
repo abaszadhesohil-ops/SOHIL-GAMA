@@ -1442,19 +1442,37 @@
     // 43. BRUSHED BRASS KEY METAL (256x256 POT)
     {
       const c = makeCanvas(256, 256), x = c.getContext('2d');
-      const g = x.createLinearGradient(0, 0, 256, 256);
-      g.addColorStop(0, '#e5c158');
-      g.addColorStop(0.5, '#b88928');
-      g.addColorStop(1, '#f0cf6c');
+      const g = x.createLinearGradient(0, 0, 256, 0);
+      g.addColorStop(0, '#6d4615');
+      g.addColorStop(0.16, '#d6a63d');
+      g.addColorStop(0.34, '#f5dc82');
+      g.addColorStop(0.52, '#9a6b22');
+      g.addColorStop(0.76, '#e8c45b');
+      g.addColorStop(1, '#684316');
       x.fillStyle = g;
       x.fillRect(0, 0, 256, 256);
       const rnd = seededRand(4301);
-      for (let i = 0; i < 180; i++) {
-        x.strokeStyle = i % 2 === 0 ? 'rgba(255,244,196,0.22)' : 'rgba(72,48,10,0.22)';
-        x.lineWidth = 1;
+      for (let i = 0; i < 220; i++) {
         const y = rnd() * 256;
-        x.beginPath(); x.moveTo(0, y); x.lineTo(256, y + (rnd() - 0.5) * 6); x.stroke();
+        x.strokeStyle = i % 4 === 0 ? 'rgba(255,250,211,0.34)' : 'rgba(55,35,9,0.24)';
+        x.lineWidth = i % 7 === 0 ? 2 : 1;
+        x.beginPath();
+        x.moveTo(0, y);
+        x.lineTo(256, y + (rnd() - 0.5) * 4);
+        x.stroke();
       }
+      // Subtle machining rings and engraved serial marks.
+      x.strokeStyle = 'rgba(255,235,166,0.26)';
+      x.lineWidth = 2;
+      for (let i = 0; i < 7; i++) {
+        x.beginPath();
+        x.arc(128, 128, 18 + i * 13, 0, Math.PI * 2);
+        x.stroke();
+      }
+      x.fillStyle = 'rgba(54,34,8,0.48)';
+      x.font = 'bold 15px monospace';
+      x.textAlign = 'center';
+      x.fillText('T-09', 128, 238);
       t.brassKey = up(c, true, 'brassKey');
     }
 
