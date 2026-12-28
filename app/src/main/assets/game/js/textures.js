@@ -1380,21 +1380,62 @@
     // 42. INDUSTRIAL LITHIUM BATTERY LABEL (256x128 POT)
     {
       const c = makeCanvas(256, 128), x = c.getContext('2d');
-      x.fillStyle = '#12151a';
+      const body = x.createLinearGradient(0, 0, 256, 0);
+      body.addColorStop(0, '#080d12');
+      body.addColorStop(0.18, '#202a31');
+      body.addColorStop(0.48, '#111920');
+      body.addColorStop(0.82, '#263139');
+      body.addColorStop(1, '#080c10');
+      x.fillStyle = body;
       x.fillRect(0, 0, 256, 128);
-      // Iconic copper-gold top band
-      x.fillStyle = '#c97e2a';
-      x.fillRect(0, 0, 256, 38);
-      x.fillStyle = '#e8ecf2';
-      x.font = 'bold 26px monospace';
+      // Copper terminal bands and dark insulated label panel.
+      const copper = x.createLinearGradient(0, 0, 0, 128);
+      copper.addColorStop(0, '#f2bd61');
+      copper.addColorStop(0.45, '#a95b20');
+      copper.addColorStop(1, '#633414');
+      x.fillStyle = copper;
+      x.fillRect(0, 0, 256, 15);
+      x.fillRect(0, 113, 256, 15);
+      x.fillStyle = '#d6a64d';
+      x.fillRect(0, 18, 256, 3);
+      x.fillRect(0, 107, 256, 3);
+      // Fine brushed-metal grain.
+      const rnd = seededRand(4207);
+      for (let i = 0; i < 95; i++) {
+        const yy = 24 + rnd() * 78;
+        x.strokeStyle = i % 3 === 0 ? 'rgba(230,239,241,0.12)' : 'rgba(0,0,0,0.18)';
+        x.lineWidth = 1;
+        x.beginPath();
+        x.moveTo(rnd() * 12, yy);
+        x.lineTo(244 + rnd() * 12, yy + (rnd() - 0.5) * 2);
+        x.stroke();
+      }
+      // High-contrast industrial warning strip.
+      x.fillStyle = '#d7a63b';
+      x.fillRect(10, 28, 8, 72);
+      x.fillStyle = '#15191d';
+      for (let i = 0; i < 5; i++) {
+        x.beginPath();
+        x.moveTo(10, 31 + i * 14);
+        x.lineTo(18, 24 + i * 14);
+        x.lineTo(18, 34 + i * 14);
+        x.lineTo(10, 41 + i * 14);
+        x.closePath();
+        x.fill();
+      }
+      x.fillStyle = '#eef2f4';
+      x.font = 'bold 23px monospace';
       x.textAlign = 'center';
-      x.fillText('LI-ION +', 128, 76);
-      x.fillStyle = '#6fd69b';
-      x.font = 'bold 16px monospace';
-      x.fillText('3.7V · 3400mAh', 128, 104);
-      x.strokeStyle = '#d49438';
-      x.lineWidth = 3;
-      x.strokeRect(2, 38, 252, 88);
+      x.fillText('LI-ION  /  09', 139, 55);
+      x.fillStyle = '#79e0ad';
+      x.font = 'bold 15px monospace';
+      x.fillText('3.7V  •  3400mAh', 139, 79);
+      x.fillStyle = '#e7b85b';
+      x.font = 'bold 10px monospace';
+      x.fillText('INDUSTRIAL POWER CELL', 139, 96);
+      x.strokeStyle = 'rgba(238,184,91,0.85)';
+      x.lineWidth = 2;
+      x.strokeRect(2, 2, 252, 124);
       t.batteryLabel = up(c, false, 'batteryLabel');
     }
 
