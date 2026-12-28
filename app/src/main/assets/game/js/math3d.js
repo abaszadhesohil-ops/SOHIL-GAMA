@@ -146,6 +146,35 @@
     }
   }
 
+  /*
+   * Continuous circle-vs-AABB movement.
+   * Substeps prevent fast frame updates from skipping thin walls; resolving X
+   * and Z independently preserves natural wall sliding instead of sticking.
+   */
+  function moveCircleAABB(pos, dx, dz, radius, height, colliders) {
+    const distance = Math.hypot(dx, dz);
+    if (distance < 1e-8) return;
+    const steps = Math.max(1, Math.ceil(distance / Math.max(0.08, radius * 0.45)));
+    const stepX = dx / steps;
+    const stepZ = dz / steps;
+    for (let i = 0; i < steps; i++) {
+      if (stepX !== 0) {
+        pos.x += stepX;
+        const beforeZ = pos.z;
+        resolveCircleAABB(pos, radius, height, colliders);
+        // Keep the X pass from introducing unintended Z drift.
+        if (Math.abs(pos.z - beforeZ) > 1e-7) pos.z = beforeZ;
+      }
+      if (stepZ !== 0) {
+        pos.z += stepZ;
+        const beforeX = pos.x;
+        resolveCircleAABB(pos, radius, height, colliders);
+        // Keep the Z pass from introducing unintended X drift.
+        if (Math.abs(pos.x - beforeX) > 1e-7) pos.x = beforeX;
+      }
+    }
+  }
+
   /* Slab ray-AABB intersection (returns t >= 0 or Infinity) */
   function rayAABB(ox, oy, oz, dx, dy, dz, b) {
     let tmin = -Infinity;
