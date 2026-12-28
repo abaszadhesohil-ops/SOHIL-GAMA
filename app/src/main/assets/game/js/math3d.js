@@ -216,5 +216,5 @@
     return true;
   }
 
-  global.Math3D = { Mat4, clamp, lerp, angleDiff, resolveCircleAABB, rayAABB, hasLineOfSight };
+  global.Math3D = { Mat4, clamp, lerp, angleDiff, resolveCircleAABB, moveCircleAABB, rayAABB, hasLineOfSight };
 })(window);
