@@ -160,17 +160,11 @@
     for (let i = 0; i < steps; i++) {
       if (stepX !== 0) {
         pos.x += stepX;
-        const beforeZ = pos.z;
         resolveCircleAABB(pos, radius, height, colliders);
-        // Keep the X pass from introducing unintended Z drift.
-        if (Math.abs(pos.z - beforeZ) > 1e-7) pos.z = beforeZ;
       }
       if (stepZ !== 0) {
         pos.z += stepZ;
-        const beforeX = pos.x;
         resolveCircleAABB(pos, radius, height, colliders);
-        // Keep the Z pass from introducing unintended X drift.
-        if (Math.abs(pos.x - beforeX) > 1e-7) pos.x = beforeX;
       }
     }
   }
