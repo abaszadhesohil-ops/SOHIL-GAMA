@@ -1,0 +1,910 @@
+/* THE LAST STATION - Ultra High-Resolution Procedural PBR-Style Texture Engine (up to 1024px + Anisotropy) */
+(function (global) {
+  'use strict';
+
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+
+  function seededRand(seed) {
+    let s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+  }
+
+  function getAnisoExt(gl) {
+    return (
+      gl.getExtension('EXT_texture_filter_anisotropic') ||
+      gl.getExtension('MOZ_EXT_texture_filter_anisotropic') ||
+      gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
+    );
+  }
+
+  function isPowerOf2(v) {
+    return (v & (v - 1)) === 0 && v > 0;
+  }
+
+  function uploadTexture(gl, canvas, repeat = true, anisoExt = null) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    const pot = isPowerOf2(canvas.width) && isPowerOf2(canvas.height);
+    if (pot) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      if (anisoExt) {
+        const maxA = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+        gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxA));
+      }
+      gl.generateMipmap(gl.TEXTURE_2D);
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    }
+    return tex;
+  }
+
+  /* Multi-octave surface grime, micro-grain, and ambient speckle */
+  function drawMicroGrain(ctx, w, h, seed, intensity, warmTint = 0) {
+    const rnd = seededRand(seed);
+    const count = Math.min(28000, Math.floor((w * h) / 28));
+    for (let i = 0; i < count; i++) {
+      const x = rnd() * w;
+      const y = rnd() * h;
+      const s = rnd() > 0.85 ? (2 + rnd() * 5) : (1 + rnd() * 2.2);
+      const dark = rnd() > 0.35;
+      const v = dark ? Math.floor(rnd() * 38) : Math.floor(175 + rnd() * 75);
+      const r = Math.min(255, Math.max(0, v + warmTint));
+      const g = v;
+      const b = Math.min(255, Math.max(0, v + 8 - warmTint));
+      ctx.fillStyle = `rgba(${r},${g},${b},${intensity * (0.35 + rnd() * 0.65)})`;
+      ctx.fillRect(x, y, s, s);
+    }
+  }
+
+  function drawCracks(ctx, w, h, seed, count, alpha = 0.45) {
+    const rnd = seededRand(seed);
+    ctx.save();
+    for (let c = 0; c < count; c++) {
+      let x = rnd() * w, y = rnd() * h;
+      ctx.strokeStyle = `rgba(6,8,10,${alpha})`;
+      ctx.lineWidth = 1 + rnd() * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      const segs = 5 + Math.floor(rnd() * 8);
+      for (let s = 0; s < segs; s++) {
+        x += (rnd() - 0.5) * (w * 0.12);
+        y += (rnd() - 0.5) * (h * 0.12);
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      // Subtle highlight edge next to crack for pseudo-bump relief
+      ctx.strokeStyle = `rgba(170,185,205,${alpha * 0.22})`;
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawRivets(ctx, pts, radius, lightCol = '#7a8796', darkCol = '#10141b') {
+    pts.forEach(([rx, ry]) => {
+      ctx.beginPath();
+      ctx.arc(rx + 1.5, ry + 1.5, radius, 0, Math.PI * 2);
+      ctx.fillStyle = darkCol;
+      ctx.fill();
+      const g = ctx.createRadialGradient(rx - radius * 0.35, ry - radius * 0.35, 0.5, rx, ry, radius);
+      g.addColorStop(0, lightCol);
+      g.addColorStop(1, '#262d36');
+      ctx.beginPath();
+      ctx.arc(rx, ry, radius, 0, Math.PI * 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+    });
+  }
+
+  function createTextures(gl, quality) {
+    const aniso = getAnisoExt(gl);
+    const sz = (quality === 'LOW') ? 512 : 1024;
+    const t = {};
+
+    // 1. ULTRA Wet Reflective Metro Platform Tile (Ref 01)
+    {
+      const c = makeCanvas(sz, sz), x = c.getContext('2d');
+      x.fillStyle = '#0e131b';
+      x.fillRect(0, 0, sz, sz);
+      const grid = 4, step = sz / grid;
+      const rnd = seededRand(1101);
+      for (let i = 0; i < grid; i++) {
+        for (let j = 0; j < grid; j++) {
+          const tx = i * step, ty = j * step;
+          const base = 24 + Math.floor(rnd() * 18);
+          const g = x.createLinearGradient(tx, ty, tx + step, ty + step);
+          g.addColorStop(0, `rgb(${base + 8},${base + 14},${base + 22})`);
+          g.addColorStop(0.5, `rgb(${base},${base + 5},${base + 12})`);
+          g.addColorStop(1, `rgb(${base - 6},${base - 2},${base + 4})`);
+          x.fillStyle = g;
+          x.fillRect(tx + 3, ty + 3, step - 6, step - 6);
+          // Beveled tile inner rim
+          x.strokeStyle = 'rgba(130,165,205,0.14)';
+          x.lineWidth = 2;
+          x.strokeRect(tx + 4, ty + 4, step - 8, step - 8);
+          // Subtle diagonal terrazzo streaks
+          x.strokeStyle = `rgba(180,200,225,${0.03 + rnd() * 0.04})`;
+          x.lineWidth = 1.5;
+          x.beginPath();
+          x.moveTo(tx + rnd() * step, ty);
+          x.lineTo(tx + rnd() * step, ty + step);
+          x.stroke();
+        }
+      }
+      // Glossy rainwater puddles with specular rings
+      for (let p = 0; p < 7; p++) {
+        const px = rnd() * sz, py = rnd() * sz, pr = sz * (0.09 + rnd() * 0.16);
+        const pg = x.createRadialGradient(px, py, 4, px, py, pr);
+        pg.addColorStop(0, 'rgba(135,178,225,0.28)');
+        pg.addColorStop(0.65, 'rgba(65,105,150,0.16)');
+        pg.addColorStop(0.92, 'rgba(18,28,42,0.08)');
+        pg.addColorStop(1, 'rgba(10,14,20,0)');
+        x.fillStyle = pg;
+        x.beginPath(); x.ellipse(px, py, pr, pr * (0.7 + rnd() * 0.35), rnd() * Math.PI, 0, Math.PI * 2); x.fill();
+      }
+      drawCracks(x, sz, sz, 1109, 6, 0.38);
+      drawMicroGrain(x, sz, sz, 1120, 0.22, -4);
+      t.wetTile = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 2. ULTRA Weathered Subterranean Concrete Wall
+    {
+      const c = makeCanvas(sz, sz), x = c.getContext('2d');
+      x.fillStyle = '#232832';
+      x.fillRect(0, 0, sz, sz);
+      // Formwork slabs + recessed joints
+      const step = sz / 2;
+      for (let i = 0; i < 2; i++) {
+        for (let j = 0; j < 2; j++) {
+          const sx = i * step, sy = j * step;
+          const g = x.createLinearGradient(sx, sy, sx, sy + step);
+          g.addColorStop(0, '#2e3541');
+          g.addColorStop(0.5, '#252b36');
+          g.addColorStop(1, '#1a1f28');
+          x.fillStyle = g;
+          x.fillRect(sx + 4, sy + 4, step - 8, step - 8);
+          x.strokeStyle = 'rgba(140,158,182,0.12)';
+          x.lineWidth = 2;
+          x.strokeRect(sx + 5, sy + 5, step - 10, step - 10);
+          // Tie-rod bolt holes
+          drawRivets(x, [
+            [sx + 28, sy + 28], [sx + step - 28, sy + 28],
+            [sx + 28, sy + step - 28], [sx + step - 28, sy + step - 28]
+          ], 5.5, '#596370', '#090c10');
+        }
+      }
+      // Heavy rust & damp seepage streaks from top seams
+      const rnd = seededRand(2301);
+      for (let i = 0; i < 36; i++) {
+        const sx = rnd() * sz;
+        const len = sz * (0.28 + rnd() * 0.72);
+        const w = 3 + rnd() * 20;
+        const g = x.createLinearGradient(sx, 0, sx, len);
+        g.addColorStop(0, rnd() > 0.45 ? 'rgba(10,12,15,0.68)' : 'rgba(66,40,22,0.44)');
+        g.addColorStop(0.6, 'rgba(38,28,20,0.20)');
+        g.addColorStop(1, 'rgba(10,12,16,0)');
+        x.fillStyle = g;
+        x.fillRect(sx, 0, w, len);
+      }
+      drawCracks(x, sz, sz, 2310, 9, 0.48);
+      drawMicroGrain(x, sz, sz, 2319, 0.25, 2);
+      t.concrete = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 3. ULTRA Tunnel 13 Brick & Riveted Arch Wall (Ref 03)
+    {
+      const c = makeCanvas(sz, sz), x = c.getContext('2d');
+      x.fillStyle = '#14100d';
+      x.fillRect(0, 0, sz, sz);
+      const rows = 12, cols = 6;
+      const rw = sz / cols, rh = sz / rows;
+      const rnd = seededRand(3301);
+      for (let r = 0; r < rows; r++) {
+        for (let col = -1; col <= cols; col++) {
+          const ox = (r % 2) * (rw * 0.5);
+          const bx = col * rw + ox, by = r * rh;
+          const v = 34 + Math.floor(rnd() * 28);
+          const g = x.createLinearGradient(bx, by, bx, by + rh);
+          g.addColorStop(0, `rgb(${v + 24},${v + 12},${v + 4})`);
+          g.addColorStop(0.85, `rgb(${v + 8},${v + 1},${v - 4})`);
+          g.addColorStop(1, `rgb(${Math.max(8, v - 14)},${Math.max(6, v - 16)},${Math.max(5, v - 18)})`);
+          x.fillStyle = g;
+          x.fillRect(bx + 3, by + 3, rw - 6, rh - 6);
+          // Top chisel highlight
+          x.fillStyle = 'rgba(220,175,130,0.09)';
+          x.fillRect(bx + 4, by + 4, rw - 8, 3);
+        }
+      }
+      // Soot band along lower wall + wet iron staining
+      const sg = x.createLinearGradient(0, sz * 0.65, 0, sz);
+      sg.addColorStop(0, 'rgba(0,0,0,0)');
+      sg.addColorStop(1, 'rgba(5,4,3,0.72)');
+      x.fillStyle = sg;
+      x.fillRect(0, sz * 0.65, sz, sz * 0.35);
+      drawCracks(x, sz, sz, 3312, 8, 0.55);
+      drawMicroGrain(x, sz, sz, 3320, 0.28, 10);
+      t.tunnelWall = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 4. ULTRA TUNNEL 13 Sign (1024x256 Power-Of-Two for WebGL1 mipmaps)
+    {
+      const c = makeCanvas(1024, 256), x = c.getContext('2d');
+      const bg = x.createLinearGradient(0, 0, 1024, 256);
+      bg.addColorStop(0, '#cfc8ba');
+      bg.addColorStop(0.5, '#dcd6c9');
+      bg.addColorStop(1, '#aea696');
+      x.fillStyle = bg;
+      x.fillRect(0, 0, 1024, 256);
+      drawMicroGrain(x, 1024, 256, 4131, 0.24, 8);
+      x.strokeStyle = '#18191c';
+      x.lineWidth = 16;
+      x.strokeRect(12, 12, 1000, 232);
+      x.fillStyle = '#131416';
+      x.font = 'bold 124px sans-serif';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText('TUNNEL 13', 512, 106);
+      x.font = 'bold 40px sans-serif';
+      x.fillStyle = '#6c1814';
+      x.fillText('تونل شماره ۱۳ — ورود ممنوع', 512, 194);
+      drawRivets(x, [[38,38],[986,38],[38,218],[986,218]], 8, '#a8a298', '#151515');
+      // Rust blooms
+      const rnd = seededRand(415);
+      for (let i = 0; i < 24; i++) {
+        const rx = rnd() * 980, ry = rnd() * 230, rr = 12 + rnd() * 38;
+        const rg = x.createRadialGradient(rx, ry, 2, rx, ry, rr);
+        rg.addColorStop(0, 'rgba(72,38,16,0.42)');
+        rg.addColorStop(1, 'rgba(72,38,16,0)');
+        x.fillStyle = rg;
+        x.fillRect(rx - rr, ry - rr, rr * 2, rr * 2);
+      }
+      t.tunnelSign = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 5. ULTRA Metro Station Hanging Sign (1024x256 Power-Of-Two for WebGL1 mipmaps)
+    {
+      const c = makeCanvas(1024, 256), x = c.getContext('2d');
+      const bg = x.createLinearGradient(0, 0, 0, 256);
+      bg.addColorStop(0, '#121822');
+      bg.addColorStop(1, '#080b10');
+      x.fillStyle = bg;
+      x.fillRect(0, 0, 1024, 256);
+      x.strokeStyle = '#e5a944';
+      x.lineWidth = 12;
+      x.strokeRect(16, 16, 992, 224);
+      x.strokeStyle = 'rgba(255,212,125,0.35)';
+      x.lineWidth = 3;
+      x.strokeRect(28, 28, 968, 200);
+      // Glowing M emblem
+      x.beginPath(); x.arc(165, 128, 68, 0, Math.PI * 2);
+      x.strokeStyle = '#f0bc5e'; x.lineWidth = 10; x.stroke();
+      x.fillStyle = '#ffe099';
+      x.font = 'bold 88px sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText('M', 165, 132);
+      x.textAlign = 'left';
+      x.fillStyle = '#fae5b8';
+      x.font = 'bold 104px sans-serif';
+      x.fillText('Metro', 280, 104);
+      x.fillStyle = '#d4a652';
+      x.font = 'bold 40px sans-serif';
+      x.fillText('ایستگاه مترو — خط صفر', 284, 182);
+      t.metroSign = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 6. ULTRA Subway Train Floor (Ref 02)
+    {
+      const c = makeCanvas(sz, sz), x = c.getContext('2d');
+      x.fillStyle = '#181a1f';
+      x.fillRect(0, 0, sz, sz);
+      // Anti-slip diamond rubber texture
+      const step = sz / 32;
+      x.fillStyle = 'rgba(72,78,90,0.22)';
+      for (let i = 0; i < 32; i++) {
+        for (let j = 0; j < 32; j++) {
+          if ((i + j) % 2 === 0) x.fillRect(i * step + 2, j * step + 2, step * 0.45, step * 0.25);
+        }
+      }
+      // Subtle glossy wet footprints & scuffs
+      const rnd = seededRand(6101);
+      for (let i = 0; i < 10; i++) {
+        const px = sz * (0.18 + rnd() * 0.64), py = rnd() * sz, pr = sz * 0.09;
+        const g = x.createRadialGradient(px, py, 2, px, py, pr);
+        g.addColorStop(0, 'rgba(120,145,175,0.16)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = g;
+        x.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+      }
+      // Crisp hazard yellow safety strips
+      x.fillStyle = 'rgba(218,162,38,0.68)';
+      x.fillRect(sz * 0.055, 0, 14, sz);
+      x.fillRect(sz * 0.945 - 14, 0, 14, sz);
+      drawMicroGrain(x, sz, sz, 6109, 0.22, 0);
+      t.trainFloor = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 7. ULTRA Brushed Stainless Steel Train Wall (Ref 02)
+    {
+      const c = makeCanvas(sz, sz), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 0, sz);
+      g.addColorStop(0, '#6a727e');
+      g.addColorStop(0.28, '#4e5560');
+      g.addColorStop(0.65, '#343a44');
+      g.addColorStop(1, '#20242c');
+      x.fillStyle = g;
+      x.fillRect(0, 0, sz, sz);
+      // Anisotropic fine horizontal brushed metal lines
+      const rnd = seededRand(7101);
+      for (let y = 0; y < sz; y += 2) {
+        const a = 0.02 + rnd() * 0.045;
+        x.fillStyle = rnd() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+        x.fillRect(0, y, sz, 1);
+      }
+      // Recessed vertical carriage panel seam
+      x.fillStyle = '#14181f';
+      x.fillRect(sz * 0.5 - 3, 0, 6, sz);
+      x.fillStyle = 'rgba(200,220,240,0.12)';
+      x.fillRect(sz * 0.5 + 3, 0, 2, sz);
+      drawRivets(x, [[26,42],[26,sz-42],[sz-26,42],[sz-26,sz-42],[sz/2-22,42],[sz/2+22,42]], 6, '#a0aab8', '#0d1015');
+      drawMicroGrain(x, sz, sz, 7112, 0.14, 0);
+      t.trainSteel = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 8. ULTRA Worn Crimson Ribbed Vinyl Subway Seat (Ref 02)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#5a1014';
+      x.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 8; i++) {
+        const rx = i * 64;
+        const g = x.createLinearGradient(rx, 0, rx + 64, 0);
+        g.addColorStop(0, '#2c080b');
+        g.addColorStop(0.22, '#7d1b22');
+        g.addColorStop(0.5, '#a82a32');
+        g.addColorStop(0.78, '#74171e');
+        g.addColorStop(1, '#26070a');
+        x.fillStyle = g;
+        x.fillRect(rx + 1, 0, 62, 512);
+        // Specular crease line
+        x.fillStyle = 'rgba(255,175,165,0.08)';
+        x.fillRect(rx + 28, 0, 6, 512);
+      }
+      drawMicroGrain(x, 512, 512, 8104, 0.28, 12);
+      t.trainSeat = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 9. ULTRA Laboratory Reflective Slate Tile Floor (Ref 04)
+    {
+      const c = makeCanvas(sz, sz), x = c.getContext('2d');
+      x.fillStyle = '#0d1520';
+      x.fillRect(0, 0, sz, sz);
+      const step = sz / 4;
+      const rnd = seededRand(9101);
+      for (let i = 0; i < 4; i++) {
+        for (let j = 0; j < 4; j++) {
+          const b = 22 + Math.floor(rnd() * 14);
+          const g = x.createLinearGradient(i * step, j * step, (i + 1) * step, (j + 1) * step);
+          g.addColorStop(0, `rgb(${b + 10},${b + 20},${b + 30})`);
+          g.addColorStop(1, `rgb(${b - 4},${b + 4},${b + 12})`);
+          x.fillStyle = g;
+          x.fillRect(i * step + 3, j * step + 3, step - 6, step - 6);
+          x.strokeStyle = 'rgba(85,175,235,0.14)';
+          x.lineWidth = 2;
+          x.strokeRect(i * step + 4, j * step + 4, step - 8, step - 8);
+        }
+      }
+      drawMicroGrain(x, sz, sz, 9109, 0.14, -6);
+      t.labFloor = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 10. ULTRA Clean-Room Industrial Lab Wall (Ref 04)
+    {
+      const c = makeCanvas(sz, sz), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 0, sz);
+      g.addColorStop(0, '#2c3a4b');
+      g.addColorStop(0.65, '#1e2835');
+      g.addColorStop(1, '#121922');
+      x.fillStyle = g;
+      x.fillRect(0, 0, sz, sz);
+      x.strokeStyle = '#0e141c';
+      x.lineWidth = 10;
+      x.strokeRect(10, 10, sz - 20, sz - 20);
+      // Glowing cyan safety trim stripe
+      const sg = x.createLinearGradient(0, sz * 0.63, 0, sz * 0.66);
+      sg.addColorStop(0, '#2072a8');
+      sg.addColorStop(0.5, '#68d2ff');
+      sg.addColorStop(1, '#1c6596');
+      x.fillStyle = sg;
+      x.fillRect(16, sz * 0.635, sz - 32, 16);
+      // Vent grate below
+      x.fillStyle = '#0d141d';
+      for (let vy = sz * 0.72; vy < sz * 0.9; vy += 24) {
+        x.fillRect(sz * 0.12, vy, sz * 0.76, 10);
+      }
+      drawRivets(x, [[36,36],[sz-36,36],[36,sz*0.58],[sz-36,sz*0.58]], 6, '#7ba4c7', '#0a1018');
+      drawMicroGrain(x, sz, sz, 10031, 0.15, -4);
+      t.labWall = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 11. ULTRA High-Res Cyan Diagnostic Monitor (512x256 Power-Of-Two)
+    {
+      const c = makeCanvas(512, 256), x = c.getContext('2d');
+      x.fillStyle = '#03111f';
+      x.fillRect(0, 0, 512, 256);
+      // Scanlines
+      x.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let sy = 0; sy < 256; sy += 4) x.fillRect(0, sy, 512, 2);
+      x.strokeStyle = '#3dc2ff';
+      x.lineWidth = 5;
+      x.strokeRect(8, 8, 496, 240);
+      // Radar / harmonic grid
+      x.strokeStyle = 'rgba(55,190,255,0.24)';
+      x.lineWidth = 1.5;
+      for (let gx = 32; gx < 496; gx += 32) { x.beginPath(); x.moveTo(gx, 16); x.lineTo(gx, 240); x.stroke(); }
+      for (let gy = 32; gy < 240; gy += 32) { x.beginPath(); x.moveTo(16, gy); x.lineTo(496, gy); x.stroke(); }
+      // Crisp double sine telemetry
+      x.strokeStyle = '#8ef0ff';
+      x.lineWidth = 4;
+      x.beginPath();
+      for (let px = 22; px < 490; px += 4) {
+        const py = 86 + Math.sin(px * 0.055) * 28 * Math.cos(px * 0.015);
+        if (px === 22) x.moveTo(px, py); else x.lineTo(px, py);
+      }
+      x.stroke();
+      x.strokeStyle = '#2fe09a';
+      x.lineWidth = 2.5;
+      x.beginPath();
+      for (let px = 22; px < 490; px += 4) {
+        const py = 86 + Math.cos(px * 0.04) * 16;
+        if (px === 22) x.moveTo(px, py); else x.lineTo(px, py);
+      }
+      x.stroke();
+      // Bar graph
+      const bars = [48, 84, 62, 118, 76, 134, 92, 110, 68];
+      bars.forEach((bh, idx) => {
+        const bg = x.createLinearGradient(0, 228 - bh * 0.56, 0, 228);
+        bg.addColorStop(0, '#9bf2ff');
+        bg.addColorStop(1, '#1d82c4');
+        x.fillStyle = bg;
+        x.fillRect(28 + idx * 28, 228 - bh * 0.56, 18, bh * 0.56);
+      });
+      x.fillStyle = '#c4f5ff';
+      x.font = 'bold 20px monospace';
+      x.fillText('SECTOR 0 // ACTIVE', 284, 178);
+      x.fillStyle = '#3ef5a8';
+      x.font = 'bold 19px monospace';
+      x.fillText('CORE SYNC: 94.2%', 284, 210);
+      t.monitorBlue = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 12. ULTRA Critical Warning Monitor (512x256 Power-Of-Two)
+    {
+      const c = makeCanvas(512, 256), x = c.getContext('2d');
+      x.fillStyle = '#1e0804';
+      x.fillRect(0, 0, 512, 256);
+      x.strokeStyle = '#ff9824';
+      x.lineWidth = 8;
+      x.strokeRect(10, 10, 492, 236);
+      x.fillStyle = '#ffae38';
+      x.font = 'bold 46px sans-serif';
+      x.textAlign = 'center';
+      x.fillText('هشدار بحرانی', 256, 84);
+      x.fillStyle = '#ff3b2a';
+      x.font = 'bold 30px monospace';
+      x.fillText('BREACH: TUNNEL 13', 256, 146);
+      x.fillStyle = '#ffd594';
+      x.font = 'bold 24px sans-serif';
+      x.fillText('فوراً محل را ترک کنید', 256, 200);
+      t.monitorWarn = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 13. ULTRA Cryo Containment Fluid Glass (Ref 04)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 0, 512);
+      g.addColorStop(0, 'rgba(110,235,255,0.72)');
+      g.addColorStop(0.5, 'rgba(14,142,225,0.44)');
+      g.addColorStop(1, 'rgba(120,245,255,0.78)');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 512, 512);
+      const rnd = seededRand(1311);
+      for (let i = 0; i < 110; i++) {
+        const bx = rnd() * 512, by = rnd() * 512, br = 2 + rnd() * 8;
+        const bg = x.createRadialGradient(bx - br * 0.3, by - br * 0.3, 0.5, bx, by, br);
+        bg.addColorStop(0, 'rgba(230,252,255,0.78)');
+        bg.addColorStop(1, 'rgba(80,210,255,0.08)');
+        x.fillStyle = bg;
+        x.beginPath(); x.arc(bx, by, br, 0, Math.PI * 2); x.fill();
+      }
+      t.cryoGlass = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 14. ULTRA Fractured Obsidian Monolith with Glowing Crimson Veins (Ref 08B)
+    {
+      const c = makeCanvas(sz, sz), x = c.getContext('2d');
+      const bg = x.createLinearGradient(0, 0, sz, sz);
+      bg.addColorStop(0, '#090a10');
+      bg.addColorStop(0.5, '#13141f');
+      bg.addColorStop(1, '#07080d');
+      x.fillStyle = bg;
+      x.fillRect(0, 0, sz, sz);
+      drawCracks(x, sz, sz, 1412, 16, 0.65);
+      const rnd = seededRand(1425);
+      for (let v = 0; v < 14; v++) {
+        x.save();
+        x.shadowColor = '#ff1c32';
+        x.shadowBlur = 18;
+        x.strokeStyle = v % 3 === 0 ? 'rgba(255,140,120,0.92)' : 'rgba(255,32,52,0.88)';
+        x.lineWidth = 2.5 + rnd() * 5;
+        x.beginPath();
+        let px = rnd() * sz, py = 0;
+        x.moveTo(px, py);
+        for (let s = 0; s < 10; s++) {
+          px += (rnd() - 0.5) * (sz * 0.14);
+          py += sz / 10;
+          x.lineTo(px, py);
+        }
+        x.stroke();
+        x.restore();
+      }
+      drawMicroGrain(x, sz, sz, 1430, 0.24, -6);
+      t.monolith = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 15. ULTRA Heavy Security Blast Door
+    {
+      const c = makeCanvas(512, 1024), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 512, 1024);
+      g.addColorStop(0, '#3a424d');
+      g.addColorStop(0.5, '#2b313a');
+      g.addColorStop(1, '#1c2026');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 512, 1024);
+      x.strokeStyle = '#0f1217'; x.lineWidth = 20; x.strokeRect(14, 14, 484, 996);
+      // Hazard chevron band
+      x.save();
+      x.beginPath(); x.rect(28, 720, 456, 92); x.clip();
+      x.fillStyle = '#d49420'; x.fillRect(28, 720, 456, 92);
+      x.fillStyle = '#15171b';
+      for (let s = -80; s < 560; s += 56) {
+        x.beginPath(); x.moveTo(s, 720); x.lineTo(s + 28, 720); x.lineTo(s - 18, 812); x.lineTo(s - 46, 812); x.fill();
+      }
+      x.restore();
+      // Reinforced glass viewport
+      x.fillStyle = '#0d1924'; x.fillRect(136, 232, 240, 152);
+      x.strokeStyle = '#55606e'; x.lineWidth = 10; x.strokeRect(136, 232, 240, 152);
+      drawRivets(x, [[46,46],[466,46],[46,512],[466,512],[46,978],[466,978]], 9, '#8b96a4', '#0b0e13');
+      drawCracks(x, 512, 1024, 1510, 4, 0.28);
+      drawMicroGrain(x, 512, 1024, 1515, 0.22, 2);
+      t.blastDoor = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 16. ULTRA Hiding Locker Door
+    {
+      const c = makeCanvas(512, 1024), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 512, 0);
+      g.addColorStop(0, '#1e2732'); g.addColorStop(0.5, '#2b3847'); g.addColorStop(1, '#1a222c');
+      x.fillStyle = g; x.fillRect(0, 0, 512, 1024);
+      x.strokeStyle = '#0b1016'; x.lineWidth = 16; x.strokeRect(16, 16, 480, 992);
+      // Louver vents with depth shadow
+      for (let i = 0; i < 6; i++) {
+        x.fillStyle = '#06090e'; x.fillRect(96, 140 + i * 44, 320, 22);
+        x.fillStyle = 'rgba(130,155,185,0.22)'; x.fillRect(96, 162 + i * 44, 320, 4);
+      }
+      for (let i = 0; i < 4; i++) {
+        x.fillStyle = '#06090e'; x.fillRect(96, 720 + i * 44, 320, 22);
+        x.fillStyle = 'rgba(130,155,185,0.22)'; x.fillRect(96, 742 + i * 44, 320, 4);
+      }
+      // Brushed chrome handle
+      x.fillStyle = '#a8b8c9'; x.fillRect(392, 468, 28, 104);
+      drawMicroGrain(x, 512, 1024, 1612, 0.18, 0);
+      t.locker = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 17. ULTRA Electrical Breaker Panel
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#2d3540'; x.fillRect(0, 0, 512, 512);
+      x.strokeStyle = '#0f141a'; x.lineWidth = 18; x.strokeRect(14, 14, 484, 484);
+      x.fillStyle = '#eb9e24';
+      x.beginPath(); x.moveTo(256, 82); x.lineTo(354, 242); x.lineTo(158, 242); x.closePath(); x.fill();
+      x.fillStyle = '#121212'; x.font = 'bold 104px sans-serif'; x.textAlign = 'center'; x.fillText('!', 256, 224);
+      x.fillStyle = '#dce4ec'; x.font = 'bold 38px monospace'; x.fillText('HIGH VOLTAGE', 256, 336);
+      x.fillStyle = '#ff3b30'; x.beginPath(); x.arc(192, 412, 18, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#32e872'; x.beginPath(); x.arc(320, 412, 18, 0, Math.PI * 2); x.fill();
+      drawRivets(x, [[42,42],[470,42],[42,470],[470,470]], 8, '#95a2b0', '#0a0e13');
+      drawMicroGrain(x, 512, 512, 1711, 0.18, 4);
+      t.elecPanel = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 18. Aged Paper Memo / Note
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#d6cab0'; x.fillRect(0, 0, 512, 512);
+      drawMicroGrain(x, 512, 512, 1810, 0.22, 14);
+      x.fillStyle = '#2d261f';
+      for (let i = 0; i < 9; i++) x.fillRect(52, 78 + i * 44, 300 + ((i * 57) % 108), 8);
+      x.fillStyle = '#922020'; x.fillRect(320, 36, 140, 42);
+      t.notePaper = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 19. Golden Dawn Daylight Exit Portal (Ref 08A)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      const g = x.createRadialGradient(256, 272, 24, 256, 256, 300);
+      g.addColorStop(0, '#fffbe6');
+      g.addColorStop(0.38, '#f5c06b');
+      g.addColorStop(0.78, '#965824');
+      g.addColorStop(1, '#22140c');
+      x.fillStyle = g; x.fillRect(0, 0, 512, 512);
+      t.dawnExit = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 20. White fallback
+    {
+      const c = makeCanvas(4, 4), x = c.getContext('2d');
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, 4, 4);
+      t.white = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 21. IRANIAN ICONIC BLUE CHARITY BOX — صندوق صدقه (512x1024 POT)
+    {
+      const c = makeCanvas(512, 1024), x = c.getContext('2d');
+      const bg = x.createLinearGradient(0, 0, 512, 1024);
+      bg.addColorStop(0, '#1056b5');
+      bg.addColorStop(0.5, '#0b3f8c');
+      bg.addColorStop(1, '#072a61');
+      x.fillStyle = bg;
+      x.fillRect(0, 0, 512, 1024);
+      // Side bevel highlights
+      x.fillStyle = 'rgba(130,195,255,0.18)';
+      x.fillRect(0, 0, 26, 1024);
+      x.fillStyle = 'rgba(0,0,0,0.34)';
+      x.fillRect(486, 0, 26, 1024);
+      // Ornate Iranian golden-white double frame
+      x.strokeStyle = '#f2c357';
+      x.lineWidth = 14;
+      x.strokeRect(36, 44, 440, 936);
+      x.strokeStyle = 'rgba(255,255,255,0.82)';
+      x.lineWidth = 4;
+      x.strokeRect(56, 64, 400, 896);
+      // Coin slot recessed plate near top
+      x.fillStyle = '#cfd8e3';
+      x.fillRect(118, 128, 276, 56);
+      x.fillStyle = '#090e14';
+      x.fillRect(160, 148, 192, 16);
+      drawRivets(x, [[132,156],[380,156]], 6, '#ffffff', '#1d2633');
+      // Subtle stylized crescent/leaf emblem
+      x.strokeStyle = '#ffd56a';
+      x.lineWidth = 8;
+      x.beginPath(); x.arc(256, 300, 58, 0.25 * Math.PI, 1.75 * Math.PI); x.stroke();
+      x.fillStyle = '#ffd56a';
+      x.beginPath(); x.arc(256, 294, 16, 0, Math.PI * 2); x.fill();
+      // Main crisp Persian lettering
+      x.fillStyle = '#ffffff';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.font = 'bold 82px sans-serif';
+      x.fillText('صندوق صدقه', 256, 456);
+      x.fillStyle = '#ffd978';
+      x.font = 'bold 40px sans-serif';
+      x.fillText('کمیته امداد', 256, 540);
+      x.fillStyle = 'rgba(235,245,255,0.9)';
+      x.font = 'bold 30px sans-serif';
+      x.fillText('صدقه دفع بلاست', 256, 622);
+      // Brass padlock clasp plate
+      x.fillStyle = '#c89b32';
+      x.fillRect(216, 738, 80, 96);
+      x.fillStyle = '#6c5114';
+      x.fillRect(236, 780, 40, 26);
+      x.fillStyle = '#181410';
+      x.beginPath(); x.arc(256, 862, 18, 0, Math.PI * 2); x.fill();
+      // Realistic street grime & raindrops
+      drawMicroGrain(x, 512, 1024, 2101, 0.16, 2);
+      const rnd = seededRand(2102);
+      for (let i = 0; i < 16; i++) {
+        const sx = rnd() * 512;
+        const g = x.createLinearGradient(sx, 0, sx, 420 + rnd() * 480);
+        g.addColorStop(0, 'rgba(0,0,0,0.22)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = g; x.fillRect(sx, 0, 3 + rnd() * 8, 600);
+      }
+      t.sadagheh = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 22. IRANIAN PERSIAN METRO CERAMIC TILE WALL (sz x sz POT)
+    {
+      const c = makeCanvas(sz, sz), x = c.getContext('2d');
+      x.fillStyle = '#1a232e';
+      x.fillRect(0, 0, sz, sz);
+      // Main subway glossy cream-slate bricks
+      const rows = 8, cols = 4;
+      const rw = sz / cols, rh = sz / rows;
+      const rnd = seededRand(2201);
+      for (let r = 0; r < rows; r++) {
+        const isFrieze = (r === 1 || r === 6);
+        for (let col = 0; col < cols; col++) {
+          const tx = col * rw, ty = r * rh;
+          if (isFrieze) {
+            // Iconic Persian turquoise & lapis-blue geometric border frieze
+            x.fillStyle = '#0f3c66';
+            x.fillRect(tx + 2, ty + 2, rw - 4, rh - 4);
+            const cx = tx + rw * 0.5, cy = ty + rh * 0.5;
+            const d = Math.min(rw, rh) * 0.34;
+            x.fillStyle = '#1995ad';
+            x.beginPath();
+            x.moveTo(cx, cy - d); x.lineTo(cx + d, cy);
+            x.lineTo(cx, cy + d); x.lineTo(cx - d, cy);
+            x.closePath(); x.fill();
+            x.strokeStyle = '#e6c26b'; x.lineWidth = 4; x.stroke();
+            x.fillStyle = '#e6e2d3';
+            x.beginPath(); x.arc(cx, cy, d * 0.28, 0, Math.PI * 2); x.fill();
+          } else {
+            const v = 54 + Math.floor(rnd() * 18);
+            const g = x.createLinearGradient(tx, ty, tx, ty + rh);
+            g.addColorStop(0, `rgb(${v + 12},${v + 16},${v + 20})`);
+            g.addColorStop(1, `rgb(${v - 10},${v - 6},${v})`);
+            x.fillStyle = g;
+            x.fillRect(tx + 3, ty + 3, rw - 6, rh - 6);
+            // Glossy ceramic top bevel
+            x.fillStyle = 'rgba(200,225,245,0.12)';
+            x.fillRect(tx + 4, ty + 4, rw - 8, 5);
+          }
+        }
+      }
+      // Realistic vertical water & subway grime streaks
+      for (let i = 0; i < 24; i++) {
+        const sx = rnd() * sz;
+        const g = x.createLinearGradient(sx, 0, sx, sz * (0.4 + rnd() * 0.6));
+        g.addColorStop(0, 'rgba(10,12,16,0.52)');
+        g.addColorStop(1, 'rgba(10,12,16,0)');
+        x.fillStyle = g; x.fillRect(sx, 0, 4 + rnd() * 14, sz);
+      }
+      drawCracks(x, sz, sz, 2209, 6, 0.42);
+      drawMicroGrain(x, sz, sz, 2212, 0.16, 0);
+      t.tilePersian = uploadTexture(gl, c, true, aniso);
+    }
+
+    // 23. TEHRAN METRO ROUTE MAP LIGHTBOX (1024x512 POT)
+    {
+      const c = makeCanvas(1024, 512), x = c.getContext('2d');
+      x.fillStyle = '#0e1621';
+      x.fillRect(0, 0, 1024, 512);
+      x.strokeStyle = '#d49d3a'; x.lineWidth = 12; x.strokeRect(12, 12, 1000, 488);
+      x.fillStyle = '#dce8f5'; x.font = 'bold 40px sans-serif'; x.textAlign = 'right';
+      x.fillText('نقشه خطوط متروی تهران', 964, 66);
+      x.fillStyle = '#ff4a3d'; x.font = 'bold 26px sans-serif';
+      x.fillText('خط صفر: نامعلوم / مسدود', 964, 108);
+      // Colored intersecting metro lines
+      const drawLine = (pts, color, dash = false) => {
+        x.save(); x.strokeStyle = color; x.lineWidth = 12; x.lineJoin = 'round';
+        if (dash) x.setLineDash([18, 12]);
+        x.beginPath(); pts.forEach(([px, py], i) => i === 0 ? x.moveTo(px, py) : x.lineTo(px, py));
+        x.stroke(); x.restore();
+        pts.forEach(([px, py]) => {
+          x.fillStyle = '#ffffff'; x.beginPath(); x.arc(px, py, 9, 0, Math.PI * 2); x.fill();
+          x.strokeStyle = color; x.lineWidth = 4; x.stroke();
+        });
+      };
+      drawLine([[110,160],[280,220],[480,220],[690,180],[900,180]], '#e53935');
+      drawLine([[180,380],[360,310],[520,250],[720,310],[890,380]], '#1e88e5');
+      drawLine([[480,100],[480,220],[520,340],[520,440]], '#43a047');
+      drawLine([[140,290],[360,310],[580,410],[860,260]], '#fdd835');
+      drawLine([[280,440],[380,390],[600,360],[780,430]], '#ff3030', true);
+      // Glowing red mystery station marker
+      x.strokeStyle = '#ff2a2a'; x.lineWidth = 6;
+      x.beginPath(); x.arc(600, 360, 26, 0, Math.PI * 2); x.stroke();
+      x.fillStyle = '#ff8a80'; x.textAlign = 'center'; x.font = 'bold 24px sans-serif';
+      x.fillText('آخرین ایستگاه؟', 600, 412);
+      t.metroMapIR = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 24. IRANIAN MUNICIPAL BLUE DIRECTION SIGN (1024x256 POT)
+    {
+      const c = makeCanvas(1024, 256), x = c.getContext('2d');
+      const bg = x.createLinearGradient(0, 0, 0, 256);
+      bg.addColorStop(0, '#0c4fa3'); bg.addColorStop(1, '#08346e');
+      x.fillStyle = bg; x.fillRect(0, 0, 1024, 256);
+      x.strokeStyle = '#ffffff'; x.lineWidth = 10; x.strokeRect(18, 18, 988, 220);
+      x.fillStyle = '#ffffff'; x.textAlign = 'right'; x.textBaseline = 'middle';
+      x.font = 'bold 68px sans-serif'; x.fillText('خروجی / خیابان انقلاب', 944, 96);
+      x.fillStyle = '#ffd562'; x.font = 'bold 42px sans-serif'; x.fillText('← سکوی صفر  |  تونل شماره ۱۳', 944, 178);
+      // White left directional arrow
+      x.fillStyle = '#ffffff';
+      x.beginPath(); x.moveTo(74, 128); x.lineTo(154, 72); x.lineTo(154, 104); x.lineTo(222, 104);
+      x.lineTo(222, 152); x.lineTo(154, 152); x.lineTo(154, 184); x.closePath(); x.fill();
+      drawMicroGrain(x, 1024, 256, 2401, 0.14, 0);
+      t.tehranSign = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 25. IRANIAN METRO TICKET / CARD CHARGE KIOSK (512x1024 POT)
+    {
+      const c = makeCanvas(512, 1024), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 512, 0);
+      g.addColorStop(0, '#1e3a5f'); g.addColorStop(0.5, '#2d5482'); g.addColorStop(1, '#182f4c');
+      x.fillStyle = g; x.fillRect(0, 0, 512, 1024);
+      x.strokeStyle = '#0d1929'; x.lineWidth = 18; x.strokeRect(12, 12, 488, 1000);
+      // Header band
+      x.fillStyle = '#e89b28'; x.fillRect(28, 32, 456, 92);
+      x.fillStyle = '#121822'; x.textAlign = 'center'; x.font = 'bold 46px sans-serif';
+      x.fillText('شارژ کارت بلیت مترو', 256, 92);
+      // Backlit cyan screen
+      x.fillStyle = '#062133'; x.fillRect(58, 168, 396, 260);
+      x.strokeStyle = '#4ad8ff'; x.lineWidth = 6; x.strokeRect(58, 168, 396, 260);
+      x.fillStyle = '#8ef0ff'; x.font = 'bold 34px sans-serif'; x.fillText('کارت خود را نزدیک کنید', 256, 262);
+      x.fillStyle = '#ff6b57'; x.font = 'bold 28px sans-serif'; x.fillText('خطا: ایستگاه ناشناخته', 256, 336);
+      // Contactless pad
+      x.fillStyle = '#102438'; x.fillRect(148, 492, 216, 150);
+      x.strokeStyle = '#38e89e'; x.lineWidth = 5; x.strokeRect(148, 492, 216, 150);
+      x.fillStyle = '#38e89e'; x.font = 'bold 46px sans-serif'; x.fillText('(( NFC ))', 256, 582);
+      // Coin/bill slot + tray
+      x.fillStyle = '#0c141d'; x.fillRect(110, 718, 292, 160);
+      x.fillStyle = '#9aa8b8'; x.fillRect(130, 742, 252, 14);
+      drawMicroGrain(x, 512, 1024, 2501, 0.14, 0);
+      t.vendingIR = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 26. IRANIAN STATION NOTICE BOARD (512x1024 POT)
+    {
+      const c = makeCanvas(512, 1024), x = c.getContext('2d');
+      x.fillStyle = '#1e242c'; x.fillRect(0, 0, 512, 1024);
+      x.strokeStyle = '#6c7988'; x.lineWidth = 18; x.strokeRect(12, 12, 488, 1000);
+      // Taped safety poster 1
+      x.fillStyle = '#f2ede1'; x.fillRect(42, 60, 428, 300);
+      x.fillStyle = '#b71c1c'; x.fillRect(42, 60, 428, 72);
+      x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.font = 'bold 40px sans-serif';
+      x.fillText('اطلاعیه فوری مترو', 256, 110);
+      x.fillStyle = '#1e1e1e'; x.font = 'bold 30px sans-serif';
+      x.fillText('لطفاً پشت خط زرد بایستید', 256, 200);
+      x.fillText('آخرین حرکت: ۲۳:۴۵', 256, 260);
+      x.fillStyle = '#c62828'; x.font = 'bold 26px sans-serif';
+      x.fillText('از ورود به تونل ۱۳ خودداری کنید', 256, 318);
+      // Yellow notice sheet 2
+      x.save(); x.translate(256, 560); x.rotate(-0.04);
+      x.fillStyle = '#e5cf7e'; x.fillRect(-180, -110, 360, 220);
+      x.fillStyle = '#241f14'; x.font = 'bold 32px sans-serif'; x.fillText('نگهبانی شبانه', 0, -42);
+      x.font = 'bold 24px sans-serif'; x.fillText('اگر چراغ‌ها چشمک زدند', 0, 12);
+      x.fillText('فوراً به کمد فلزی پناه ببرید', 0, 56);
+      x.restore();
+      // Taped small blue flyer 3
+      x.fillStyle = '#c6dcf2'; x.fillRect(72, 740, 368, 190);
+      x.fillStyle = '#0d47a1'; x.font = 'bold 30px sans-serif'; x.fillText('حفظ نظافت ایستگاه', 256, 818);
+      x.fillStyle = '#1a237e'; x.font = 'bold 24px sans-serif'; x.fillText('نشانه فرهنگ شهروندی است', 256, 874);
+      drawMicroGrain(x, 512, 1024, 2601, 0.16, 4);
+      t.posterIR = uploadTexture(gl, c, false, aniso);
+    }
+
+    // 27. IRANIAN PLATFORM / STREET CURBSTONE (512x256 POT)
+    {
+      const c = makeCanvas(512, 256), x = c.getContext('2d');
+      for (let i = 0; i < 4; i++) {
+        x.fillStyle = i % 2 === 0 ? '#e0a92b' : '#1b1f26';
+        x.fillRect(i * 128, 0, 128, 256);
+        x.strokeStyle = 'rgba(0,0,0,0.4)'; x.lineWidth = 4; x.strokeRect(i * 128, 0, 128, 256);
+      }
+      drawMicroGrain(x, 512, 256, 2701, 0.28, 6);
+      t.kerbIR = uploadTexture(gl, c, true, aniso);
+    }
+
+    return t;
+  }
+
+  global.Textures = { createTextures };
+})(window);

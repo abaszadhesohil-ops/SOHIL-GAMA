@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">آخرین ایستگاه</string>
+    <string name="splash_title">آخرین ایستگاه</string>
+    <string name="splash_subtitle">THE LAST STATION</string>
+    <string name="splash_loading">در حال راه‌اندازی بخش زیرزمینی…</string>
+    <string name="error_title">خطا در بارگذاری گرافیک سه‌بعدی</string>
+    <string name="error_retry">تلاش مجدد</string>
+</resources>

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>آخرین ایستگاه — THE LAST STATION</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- افکت‌های تصویری اتمسفر -->
+  <div id="fx-vignette"></div>
+  <div id="fx-danger"></div>
+  <div id="fx-hidden"><span>مخفی شده‌اید — آرام نفس بکشید</span></div>
+  <div id="fx-fade" class="hidden"></div>
+
+  <!-- منوی اصلی -->
+  <section id="screen-menu" class="screen overlay-menu">
+    <div class="menu-brand">
+      <div class="brand-kicker">بخش صفر // پروتکل زیرزمینی</div>
+      <h1 class="brand-title">آخرین <span>ایستگاه</span></h1>
+      <div class="brand-fa">THE LAST STATION</div>
+    </div>
+    <nav class="menu-actions">
+      <button class="btn-primary" id="btn-play">شروع بازی</button>
+      <button class="btn-secondary" id="btn-continue" disabled>ادامه بازی</button>
+      <button class="btn-secondary" id="btn-chapters">انتخاب فصل</button>
+      <button class="btn-secondary" id="btn-settings">تنظیمات</button>
+      <button class="btn-ghost" id="btn-credits">درباره سازندگان</button>
+    </nav>
+    <div class="menu-footer">
+      <span id="menu-endings-badge">پایان‌های باز شده: ۰ از ۲</span>
+      <span>نسخه آفلاین سه‌بعدی ۱.۰</span>
+    </div>
+  </section>
+
+  <!-- انتخاب فصل -->
+  <section id="screen-chapters" class="screen modal-bg hidden">
+    <div class="panel-card wide">
+      <div class="puzzle-header">
+        <div>
+          <div class="puzzle-kicker">آرشیو داستان</div>
+          <h2 class="puzzle-title">فصل‌های داستانی</h2>
+        </div>
+        <button class="icon-btn" data-close="screen-chapters">✕</button>
+      </div>
+      <div id="chapter-list" class="chapter-grid"></div>
+    </div>
+  </section>
+
+  <!-- تنظیمات -->
+  <section id="screen-settings" class="screen modal-bg hidden">
+    <div class="panel-card">
+      <div class="puzzle-header">
+        <div>
+          <div class="puzzle-kicker">پیکربندی سیستم</div>
+          <h2 class="puzzle-title">تنظیمات</h2>
+        </div>
+        <button class="icon-btn" data-close="screen-settings">✕</button>
+      </div>
+      <div class="settings-grid">
+        <div class="setting-row">
+          <label>کیفیت گرافیک و تکسچر</label>
+          <select id="set-quality">
+            <option value="LOW">پایین</option>
+            <option value="MEDIUM">متوسط</option>
+            <option value="HIGH">بالا (اولترا)</option>
+            <option value="ULTRA">فوق‌بالا</option>
+            <option value="CINEMATIC">سینمایی</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label>حساسیت دوربین <span id="val-sens">1.0</span></label>
+          <input type="range" id="set-sens" min="0.4" max="2.2" step="0.1" value="1.0" />
+        </div>
+        <div class="setting-row">
+          <label>صدای اصلی <span id="val-master">88%</span></label>
+          <input type="range" id="set-master" min="0" max="100" step="5" value="88" />
+        </div>
+        <div class="setting-row">
+          <label>صدای محیط و اتمسفر <span id="val-amb">72%</span></label>
+          <input type="range" id="set-amb" min="0" max="100" step="5" value="72" />
+        </div>
+        <div class="setting-row">
+          <label>افکت‌های صوتی <span id="val-sfx">95%</span></label>
+          <input type="range" id="set-sfx" min="0" max="100" step="5" value="95" />
+        </div>
+        <div class="setting-toggles">
+          <label class="toggle-chip"><input type="checkbox" id="set-mute" /> بی‌صدا</label>
+          <label class="toggle-chip"><input type="checkbox" id="set-subs" checked /> زیرنویس و دیالوگ</label>
+          <label class="toggle-chip"><input type="checkbox" id="set-fps" /> نمایش FPS</label>
+        </div>
+      </div>
+      <div class="puzzle-footer">
+        <button class="btn-secondary small" id="btn-reset-save">پاک کردن ذخیره</button>
+        <button class="btn-primary small" data-close="screen-settings">تأیید</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- سازندگان -->
+  <section id="screen-credits" class="screen modal-bg hidden">
+    <div class="panel-card">
+      <div class="puzzle-header">
+        <div>
+          <div class="puzzle-kicker">پرونده تولید</div>
+          <h2 class="puzzle-title">درباره سازندگان</h2>
+        </div>
+        <button class="icon-btn" data-close="screen-credits">✕</button>
+      </div>
+      <div class="credits-body">
+        <p><strong>آخرین ایستگاه — THE LAST STATION</strong></p>
+        <p>داستان و کارگردانی فضا: ماجرای معمایی و ترسناک آراد در ۵ فصل و ۲ پایان کاملاً متفاوت.</p>
+        <p>موتور گرافیکی: WebGL اختصاصی آفلاین با تکسچرهای اولترا ۱۰۲۴ پیکسلی و فیلتر ناهمسان‌گرد.</p>
+        <p>سیستم صوتی: سنتز حرفه‌ای سه‌بعدی با ریورب تونل واقعی، اتمسفر چندلایه و ضربان قلب پویا.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- رابط کاربری حین بازی (HUD) -->
+  <section id="hud" class="hud hidden" dir="ltr">
+    <div class="hud-top">
+      <div class="hud-right">
+        <div id="hud-fps" class="fps-chip hidden">60 FPS</div>
+        <button class="hud-chip" id="btn-pause" title="توقف">توقف</button>
+        <button class="hud-chip" id="btn-inv" title="موجودی">کیف</button>
+        <button class="hud-chip" id="btn-beam" title="قدرت نور">قوی</button>
+        <button class="hud-chip" id="btn-flash" title="چراغ‌قوه">
+          <span class="chip-icon">🔦</span>
+          <span class="bat-bar"><i id="bat-fill"></i></span>
+          <span id="bat-pct">100%</span>
+        </button>
+      </div>
+      <div class="hud-objective" dir="rtl">
+        <div class="obj-kicker" id="hud-chapter">فصل ۱ // آخرین قطار</div>
+        <div class="obj-text" id="hud-objective">داخل قطار را بررسی کنید.</div>
+      </div>
+    </div>
+
+    <div id="reticle"></div>
+    <button id="prompt-btn" class="prompt-btn hidden" dir="rtl">
+      <span class="prompt-ring"></span>
+      <span id="prompt-label">تعامل</span>
+    </button>
+
+    <div id="subtitle-box" class="subtitle-box hidden" dir="rtl"></div>
+    <div id="toast-box" class="toast-box hidden" dir="rtl"></div>
+
+    <!-- ناحیه چرخش دوربین (سمت راست) -->
+    <div id="look-zone"></div>
+
+    <!-- جوی‌استیک حرکت (پایین چپ) -->
+    <div id="joy-zone" class="joy-zone">
+      <div class="joy-base">
+        <div id="joy-knob" class="joy-knob"></div>
+      </div>
+    </div>
+
+    <!-- دکمه‌های لمسی (پایین راست) -->
+    <div class="touch-actions">
+      <button class="act-btn" id="btn-crouch">نشستن</button>
+      <button class="act-btn" id="btn-sprint">دویدن</button>
+      <button class="act-btn act-main" id="btn-use">استفاده</button>
+    </div>
+  </section>
+
+  <!-- معرفی فصل -->
+  <section id="screen-intro" class="screen intro-screen hidden">
+    <div class="intro-kicker" id="intro-num">فصل ۰۱</div>
+    <h2 class="intro-title" id="intro-title">آخرین قطار</h2>
+    <div class="intro-fa" id="intro-fa">THE LAST TRAIN</div>
+  </section>
+
+  <!-- موجودی (کوله‌پشتی) -->
+  <section id="screen-inv" class="screen modal-bg hidden">
+    <div class="panel-card inv-card">
+      <div class="puzzle-header">
+        <div>
+          <div class="puzzle-kicker">کوله‌پشتی و تجهیزات</div>
+          <h2 class="puzzle-title">سیستم موجودی</h2>
+        </div>
+        <button class="icon-btn" id="inv-close">✕</button>
+      </div>
+      <div class="inv-body">
+        <div class="inv-grid" id="inv-grid"></div>
+        <div class="inv-detail">
+          <div class="inv-icon-lg" id="inv-sel-icon">🔦</div>
+          <h3 id="inv-sel-name">چراغ‌قوه</h3>
+          <div class="inv-sel-fa" id="inv-sel-fa">ابزار اصلی</div>
+          <p id="inv-sel-desc">برای بررسی، استفاده یا ترکیب یک آیتم را انتخاب کنید.</p>
+          <div class="inv-actions">
+            <button class="btn-primary small" id="inv-use-btn">استفاده</button>
+            <button class="btn-secondary small" id="inv-combine-btn">ترکیب</button>
+          </div>
+          <div id="inv-msg" class="inv-msg"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- مدارک و یادداشت‌ها -->
+  <section id="screen-note" class="screen modal-bg hidden">
+    <div class="panel-card note-card">
+      <div class="puzzle-header">
+        <div>
+          <div class="puzzle-kicker">سند بازیابی‌شده</div>
+          <h2 class="puzzle-title" id="note-title">یادداشت</h2>
+        </div>
+        <button class="icon-btn" id="note-close">✕</button>
+      </div>
+      <p class="note-body" id="note-body"></p>
+      <div class="puzzle-footer">
+        <button class="btn-primary small" id="note-ok">بستن</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- صفحه معماها -->
+  <section id="screen-puzzle" class="screen modal-bg hidden"></section>
+
+  <!-- منوی توقف -->
+  <section id="screen-pause" class="screen modal-bg hidden">
+    <div class="panel-card pause-card">
+      <div class="puzzle-kicker">بازی متوقف شد</div>
+      <h2 class="puzzle-title">توقف</h2>
+      <div class="pause-actions">
+        <button class="btn-primary" id="btn-resume">ادامه بازی</button>
+        <button class="btn-secondary" id="btn-pause-settings">تنظیمات</button>
+        <button class="btn-secondary" id="btn-restart-ch">شروع مجدد فصل</button>
+        <button class="btn-ghost" id="btn-quit-menu">بازگشت به منوی اصلی</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- صفحه باخت -->
+  <section id="screen-fail" class="screen modal-bg hidden">
+    <div class="panel-card fail-card">
+      <div class="puzzle-kicker danger">ارتباط قطع شد</div>
+      <h2 class="puzzle-title">موجود مرموز شما را پیدا کرد!</h2>
+      <p class="credits-body">با نشستن صدای قدم‌هایتان را کمتر کنید و وقتی صدای ضربان قلب بلند شد، درون کمدهای فلزی پنهان شوید.</p>
+      <div class="pause-actions">
+        <button class="btn-primary" id="btn-retry">تلاش مجدد از چک‌پوینت</button>
+        <button class="btn-ghost" id="btn-fail-menu">منوی اصلی</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- صفحه پایان‌ها -->
+  <section id="screen-ending" class="screen ending-screen hidden">
+    <div class="ending-card">
+      <div class="ending-kicker" id="end-kicker">پایان اول</div>
+      <h2 class="ending-title" id="end-title">فرار از ایستگاه</h2>
+      <p class="ending-text" id="end-text"></p>
+      <div class="ending-actions">
+        <button class="btn-primary small" id="end-menu-btn">منوی اصلی</button>
+        <button class="btn-secondary small" id="end-replay-btn">بازی مجدد فصل ۵</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- موتور و ماژول‌های آفلاین -->
+  <script src="js/math3d.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/webgl_engine.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/save.js"></script>
+  <script src="js/enemy.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/puzzles.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

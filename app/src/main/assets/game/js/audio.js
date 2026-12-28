@@ -1,0 +1,403 @@
+/* THE LAST STATION - Cinematic Layered Web Audio Engine (Convolution Reverb + Subterranean Atmos + Tension) */
+(function (global) {
+  'use strict';
+
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.ambGain = null;
+      this.sfxGain = null;
+      this.reverb = null;
+      this.reverbSend = null;
+      this.droneOsc1 = null;
+      this.droneOsc2 = null;
+      this.droneOsc3 = null;
+      this.humOsc = null;
+      this.humGain = null;
+      this.lfo = null;
+      this.droneFilter = null;
+      this.windFilter = null;
+      this.enabled = true;
+      this.masterVol = 0.88;
+      this.ambVol = 0.72;
+      this.sfxVol = 0.95;
+      this.heartbeatTimer = 0;
+      this.envEventTimer = 3.5;
+      this.currentMood = 'menu';
+    }
+
+    unlock() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+
+      // Master compressor for punchy, distortion-free cinema mix
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 18;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.008;
+      comp.release.value = 0.18;
+
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.enabled ? this.masterVol : 0;
+      this.master.connect(comp);
+      comp.connect(this.ctx.destination);
+
+      this.ambGain = this.ctx.createGain();
+      this.ambGain.gain.value = this.ambVol;
+      this.ambGain.connect(this.master);
+
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = this.sfxVol;
+      this.sfxGain.connect(this.master);
+
+      // Synthesized subterranean concrete tunnel impulse response reverb
+      this.reverb = this.ctx.createConvolver();
+      this.reverb.buffer = this._createTunnelImpulse(2.4, 2.8);
+      this.reverbSend = this.ctx.createGain();
+      this.reverbSend.gain.value = 0.42;
+      this.reverbSend.connect(this.reverb);
+      this.reverb.connect(this.master);
+
+      this._startAmbience();
+      this.setMood(this.currentMood);
+    }
+
+    _createTunnelImpulse(durationSec, decay) {
+      const rate = this.ctx.sampleRate;
+      const len = Math.floor(rate * durationSec);
+      const buf = this.ctx.createBuffer(2, len, rate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          const env = Math.pow(1 - i / len, decay);
+          // Subtle early slapback echoes simulating tiled metro walls
+          const slap = (i === Math.floor(rate * 0.09) || i === Math.floor(rate * 0.21)) ? 0.65 : 1.0;
+          d[i] = (Math.random() * 2 - 1) * env * slap * 0.55;
+        }
+      }
+      return buf;
+    }
+
+    _startAmbience() {
+      const ctx = this.ctx;
+
+      // Triple detuned dark atmospheric drone
+      this.droneOsc1 = ctx.createOscillator();
+      this.droneOsc1.type = 'sawtooth';
+      this.droneOsc1.frequency.value = 41.2;
+
+      this.droneOsc2 = ctx.createOscillator();
+      this.droneOsc2.type = 'triangle';
+      this.droneOsc2.frequency.value = 61.7;
+
+      this.droneOsc3 = ctx.createOscillator();
+      this.droneOsc3.type = 'sine';
+      this.droneOsc3.frequency.value = 82.4;
+
+      this.droneFilter = ctx.createBiquadFilter();
+      this.droneFilter.type = 'lowpass';
+      this.droneFilter.frequency.value = 135;
+      this.droneFilter.Q.value = 2.4;
+
+      const dGain = ctx.createGain();
+      dGain.gain.value = 0.22;
+
+      // Slow breathing LFO modulating filter cutoff
+      this.lfo = ctx.createOscillator();
+      this.lfo.frequency.value = 0.11;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 42;
+      this.lfo.connect(lfoGain);
+      lfoGain.connect(this.droneFilter.frequency);
+
+      this.droneOsc1.connect(this.droneFilter);
+      this.droneOsc2.connect(this.droneFilter);
+      this.droneOsc3.connect(this.droneFilter);
+      this.droneFilter.connect(dGain);
+      dGain.connect(this.ambGain);
+
+      this.droneOsc1.start();
+      this.droneOsc2.start();
+      this.droneOsc3.start();
+      this.lfo.start();
+
+      // Subtle 50Hz/100Hz electrical fluorescent hum
+      this.humOsc = ctx.createOscillator();
+      this.humOsc.type = 'square';
+      this.humOsc.frequency.value = 50;
+      const hFilter = ctx.createBiquadFilter();
+      hFilter.type = 'bandpass';
+      hFilter.frequency.value = 110;
+      hFilter.Q.value = 3.0;
+      this.humGain = ctx.createGain();
+      this.humGain.gain.value = 0.032;
+      this.humOsc.connect(hFilter);
+      hFilter.connect(this.humGain);
+      this.humGain.connect(this.ambGain);
+      this.humOsc.start();
+
+      // Stereo pink-ish tunnel wind bed
+      const bufSize = ctx.sampleRate * 3;
+      const buf = ctx.createBuffer(2, bufSize, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < bufSize; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = 0.997 * b0 + w * 0.029;
+          b1 = 0.985 * b1 + w * 0.032;
+          b2 = 0.95 * b2 + w * 0.048;
+          data[i] = (b0 + b1 + b2 + w * 0.015) * 0.65;
+        }
+      }
+      const windSrc = ctx.createBufferSource();
+      windSrc.buffer = buf;
+      windSrc.loop = true;
+
+      this.windFilter = ctx.createBiquadFilter();
+      this.windFilter.type = 'bandpass';
+      this.windFilter.frequency.value = 240;
+      this.windFilter.Q.value = 0.9;
+
+      const wGain = ctx.createGain();
+      wGain.gain.value = 0.16;
+
+      windSrc.connect(this.windFilter);
+      this.windFilter.connect(wGain);
+      wGain.connect(this.ambGain);
+      windSrc.start();
+    }
+
+    setVolumes({ enabled, master, ambience, sfx }) {
+      if (enabled !== undefined) this.enabled = enabled;
+      if (master !== undefined) this.masterVol = master;
+      if (ambience !== undefined) this.ambVol = ambience;
+      if (sfx !== undefined) this.sfxVol = sfx;
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      this.master.gain.setTargetAtTime(this.enabled ? this.masterVol : 0, now, 0.05);
+      this.ambGain.gain.setTargetAtTime(this.ambVol, now, 0.05);
+      this.sfxGain.gain.setTargetAtTime(this.sfxVol, now, 0.05);
+    }
+
+    setMood(mood) {
+      this.currentMood = mood;
+      if (!this.ctx || !this.droneOsc1) return;
+      const now = this.ctx.currentTime;
+      const presets = {
+        menu:    { f: [41.2, 61.7, 82.4], cut: 145, wind: 230, hum: 0.035 },
+        train:   { f: [49.0, 73.4, 98.0], cut: 175, wind: 185, hum: 0.055 },
+        station: { f: [38.9, 58.3, 77.8], cut: 125, wind: 260, hum: 0.048 },
+        tunnel:  { f: [32.7, 49.0, 65.4], cut: 98,  wind: 340, hum: 0.022 },
+        lab:     { f: [55.0, 82.4, 110.0], cut: 220, wind: 160, hum: 0.06 },
+        final:   { f: [36.7, 55.0, 73.4], cut: 160, wind: 290, hum: 0.04 },
+        endingA: { f: [130.8, 196.0, 261.6], cut: 720, wind: 420, hum: 0.0 },
+        endingB: { f: [32.7, 49.0, 98.0], cut: 250, wind: 210, hum: 0.025 }
+      };
+      const p = presets[mood] || presets.station;
+      this.droneOsc1.frequency.setTargetAtTime(p.f[0], now, 0.9);
+      this.droneOsc2.frequency.setTargetAtTime(p.f[1], now, 0.9);
+      this.droneOsc3.frequency.setTargetAtTime(p.f[2], now, 0.9);
+      this.droneFilter.frequency.setTargetAtTime(p.cut, now, 0.9);
+      if (this.windFilter) this.windFilter.frequency.setTargetAtTime(p.wind, now, 0.9);
+      if (this.humGain) this.humGain.gain.setTargetAtTime(p.hum, now, 0.5);
+    }
+
+    _connect(node, wetAmt = 0.25) {
+      node.connect(this.sfxGain);
+      if (wetAmt > 0 && this.reverbSend) {
+        const send = this.ctx.createGain();
+        send.gain.value = wetAmt;
+        node.connect(send);
+        send.connect(this.reverbSend);
+      }
+    }
+
+    _tone(freq, dur, type = 'sine', vol = 0.25, slideTo = null, wet = 0.28) {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + Math.min(0.02, dur * 0.15));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      this._connect(gain, wet);
+      osc.start(now);
+      osc.stop(now + dur + 0.04);
+    }
+
+    _noiseBurst(dur, filterFreq, vol = 0.22, q = 1.1, wet = 0.3) {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      const len = Math.max(64, Math.floor(this.ctx.sampleRate * dur));
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = filterFreq;
+      flt.Q.value = q;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(flt);
+      flt.connect(gain);
+      this._connect(gain, wet);
+      src.start(now);
+    }
+
+    /* Random ambient environmental storytelling sounds (drips & distant metallic groans) */
+    _playWaterDrip() {
+      const f = 920 + Math.random() * 580;
+      this._tone(f, 0.14, 'sine', 0.065, f * 1.48, 0.85);
+    }
+
+    _playDistantMetalGroan() {
+      this._tone(86 + Math.random() * 35, 1.8, 'sawtooth', 0.045, 58, 0.9);
+      this._noiseBurst(1.1, 210, 0.055, 2.6, 0.9);
+    }
+
+    playClick() {
+      this._tone(1220, 0.045, 'triangle', 0.12, 640, 0.08);
+      this._noiseBurst(0.02, 2400, 0.08, 2.0, 0.0);
+    }
+
+    playFlashlight(on) {
+      this._noiseBurst(0.035, on ? 2900 : 1900, 0.3, 2.4, 0.12);
+      this._tone(on ? 980 : 580, 0.04, 'square', 0.08, on ? 1280 : 380, 0.1);
+    }
+
+    playFootstep(surface = 'concrete', crouch = false) {
+      const vol = crouch ? 0.065 : 0.2;
+      const pitchJit = 0.88 + Math.random() * 0.24;
+      if (surface === 'metal') {
+        this._noiseBurst(0.08, 520 * pitchJit, vol * 0.9, 1.6, 0.35);
+        this._tone(165 * pitchJit, 0.11, 'triangle', vol * 0.65, 62, 0.45);
+      } else if (surface === 'wet') {
+        this._noiseBurst(0.11, 1350 * pitchJit, vol * 0.72, 0.9, 0.48);
+        this._noiseBurst(0.07, 420 * pitchJit, vol * 0.65, 1.4, 0.4);
+        this._tone(84 * pitchJit, 0.08, 'sine', vol * 0.6, 40, 0.3);
+      } else {
+        this._noiseBurst(0.085, 290 * pitchJit, vol, 1.2, 0.42);
+        this._tone(72 * pitchJit, 0.075, 'sine', vol * 0.72, 34, 0.35);
+      }
+    }
+
+    playPickup() {
+      this._tone(587.3, 0.16, 'triangle', 0.18, 740, 0.45);
+      setTimeout(() => this._tone(880, 0.24, 'sine', 0.16, 1174, 0.55), 85);
+    }
+
+    playCoinDrop() {
+      // Crisp metallic coin clink bouncing inside metal charity box
+      this._tone(3100, 0.09, 'sine', 0.2, 2650, 0.55);
+      setTimeout(() => this._tone(3850, 0.12, 'triangle', 0.16, 3300, 0.62), 65);
+      setTimeout(() => this._tone(2750, 0.16, 'sine', 0.12, 2200, 0.68), 140);
+      this._noiseBurst(0.14, 1800, 0.12, 2.2, 0.5);
+    }
+
+    playDoor(open = true) {
+      // Heavy industrial pneumatic release + sliding metal
+      this._noiseBurst(0.18, 2200, 0.16, 1.8, 0.4);
+      this._noiseBurst(0.62, open ? 340 : 250, 0.26, 1.1, 0.65);
+      this._tone(open ? 128 : 165, 0.58, 'sawtooth', 0.09, open ? 62 : 90, 0.55);
+    }
+
+    playLocked() {
+      this._tone(162, 0.08, 'square', 0.14, 92, 0.25);
+      setTimeout(() => this._tone(132, 0.11, 'square', 0.13, 72, 0.25), 95);
+    }
+
+    playPuzzleTick() {
+      this._tone(760, 0.045, 'triangle', 0.14, 920, 0.15);
+    }
+
+    playPuzzleError() {
+      this._tone(215, 0.24, 'sawtooth', 0.19, 118, 0.35);
+      setTimeout(() => this._tone(175, 0.22, 'sawtooth', 0.16, 98, 0.35), 110);
+    }
+
+    playPuzzleSolve() {
+      this._tone(440, 0.2, 'triangle', 0.18, null, 0.55);
+      setTimeout(() => this._tone(554.3, 0.22, 'triangle', 0.18, null, 0.55), 110);
+      setTimeout(() => this._tone(659.2, 0.38, 'sine', 0.2, null, 0.65), 220);
+      setTimeout(() => this._tone(880, 0.55, 'sine', 0.18, null, 0.72), 340);
+    }
+
+    playAnnouncementChime() {
+      // Classic echoing underground metro chime
+      this._tone(523.2, 0.42, 'sine', 0.2, null, 0.85);
+      setTimeout(() => this._tone(659.2, 0.48, 'sine', 0.18, null, 0.85), 280);
+      setTimeout(() => this._tone(392.0, 0.72, 'sine', 0.16, null, 0.9), 620);
+    }
+
+    playEntityAlert() {
+      // Chilling horror stinger + sub impact
+      this._tone(64, 0.85, 'sine', 0.38, 28, 0.7);
+      this._tone(155, 0.68, 'sawtooth', 0.26, 620, 0.85);
+      this._tone(168, 0.65, 'triangle', 0.18, 740, 0.85);
+      this._noiseBurst(0.55, 1150, 0.3, 1.5, 0.78);
+    }
+
+    playHeartbeat(intensity = 0.5) {
+      const vol = 0.18 + intensity * 0.34;
+      this._tone(64, 0.14, 'sine', vol, 34, 0.15);
+      setTimeout(() => this._tone(54, 0.18, 'sine', vol * 0.76, 30, 0.15), 180);
+    }
+
+    playEndingA() {
+      this.setMood('endingA');
+      this._tone(261.6, 3.2, 'triangle', 0.18, null, 0.85);
+      this._tone(329.6, 3.4, 'sine', 0.16, null, 0.85);
+      this._tone(392.0, 3.6, 'sine', 0.16, null, 0.9);
+      this._tone(523.2, 3.8, 'triangle', 0.14, null, 0.9);
+    }
+
+    playEndingB() {
+      this.setMood('endingB');
+      this._tone(49.0, 3.6, 'sawtooth', 0.26, 32.7, 0.9);
+      this._tone(98.0, 3.2, 'triangle', 0.18, 146.8, 0.9);
+      this._noiseBurst(2.2, 420, 0.22, 1.4, 0.9);
+    }
+
+    updateProximity(dt, enemyDist, isChasing) {
+      if (!this.ctx || !this.enabled) return;
+
+      // Occasional ambient environmental story sounds
+      this.envEventTimer -= dt;
+      if (this.envEventTimer <= 0) {
+        this.envEventTimer = 4.5 + Math.random() * 7.0;
+        if (this.currentMood === 'tunnel' || this.currentMood === 'station') {
+          if (Math.random() > 0.42) this._playWaterDrip();
+          else this._playDistantMetalGroan();
+        } else if (this.currentMood === 'lab' || this.currentMood === 'final') {
+          this._playDistantMetalGroan();
+        }
+      }
+
+      if (enemyDist > 16.5) return;
+      const intensity = Math.max(0, Math.min(1, 1 - enemyDist / 16.5));
+      const interval = Math.max(0.38, 1.32 - intensity * 0.9 - (isChasing ? 0.14 : 0));
+      this.heartbeatTimer += dt;
+      if (this.heartbeatTimer >= interval) {
+        this.heartbeatTimer = 0;
+        this.playHeartbeat(intensity);
+      }
+    }
+  }
+
+  global.SoundEngine = SoundEngine;
+})(window);

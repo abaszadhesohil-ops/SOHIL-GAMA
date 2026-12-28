@@ -1,0 +1,6 @@
+{
+  "name": "آخرین ایستگاه",
+  "description": "بازی ترسناک، معمایی و ماجراجویی سه‌بعدی اول‌شخص در ایستگاه متروی متروکه زیرزمینی با ۵ فصل داستانی و ۲ پایان متفاوت.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
