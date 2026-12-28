@@ -325,7 +325,7 @@
     constructor(canvas, quality = 'HIGH') {
       this.canvas = canvas;
       this.quality = QUALITY_PRESETS[quality] ? quality : 'HIGH';
-      const opts = { antialias: quality !== 'LOW', alpha: false, powerPreference: 'high-performance' };
+      const opts = { antialias: quality === 'HIGH' || quality === 'ULTRA' || quality === 'CINEMATIC', alpha: false, powerPreference: 'high-performance' };
       this.gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
       if (!this.gl) throw new Error('WebGL is not supported on this device.');
 
