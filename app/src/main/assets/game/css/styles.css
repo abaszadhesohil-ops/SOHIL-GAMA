@@ -1307,3 +1307,67 @@ button:disabled {
   #screen-inv .inv-tabs { gap: 5px; }
   #screen-inv .inv-tab { padding: 6px 3px; font-size: 11px; }
 }
+
+
+/* Main menu finishing pass: cinematic graphite, amber signal light and mobile-safe layout. */
+#screen-menu .menu-bg-veil {
+  background: linear-gradient(90deg, rgba(5,7,9,.97) 0%, rgba(7,9,11,.88) 34%, rgba(7,9,11,.34) 72%, rgba(4,6,8,.50) 100%), linear-gradient(0deg, rgba(3,5,7,.64), transparent 55%);
+}
+#screen-menu .brand-accent-line {
+  width: 76px;
+  height: 3px;
+  background: linear-gradient(90deg, #f3c66e, #9b6125, transparent);
+  box-shadow: 0 0 20px rgba(235,174,79,.58);
+}
+#screen-menu .brand-title span {
+  color: #efbd62;
+  text-shadow: 0 0 30px rgba(232,167,73,.34), 0 8px 28px rgba(0,0,0,.9);
+}
+#screen-menu .brand-en {
+  color: rgba(235,190,115,.88);
+  letter-spacing: 4px;
+  text-shadow: 0 0 16px rgba(206,143,57,.32);
+}
+#screen-menu .menu-nav { gap: 8px; max-width: 310px; }
+#screen-menu .nav-item {
+  min-height: 52px;
+  padding: 11px 18px;
+  border: 1px solid rgba(220,184,126,.18);
+  border-right: 3px solid rgba(213,166,91,.58);
+  border-radius: 6px;
+  background: linear-gradient(100deg, rgba(17,20,22,.80), rgba(38,31,22,.50));
+  backdrop-filter: blur(7px);
+  color: rgba(245,238,226,.92);
+}
+#screen-menu .nav-item:hover,
+#screen-menu .nav-item:focus-visible {
+  border-color: rgba(244,197,111,.72);
+  border-right-color: #f0bf67;
+  background: linear-gradient(100deg, rgba(76,53,25,.88), rgba(28,26,22,.78));
+  transform: translateX(-4px);
+}
+#screen-menu .nav-primary {
+  border-color: rgba(245,195,103,.72);
+  background: linear-gradient(105deg, rgba(126,83,31,.94), rgba(50,36,21,.94));
+  box-shadow: inset 0 1px rgba(255,235,190,.18), 0 8px 24px rgba(0,0,0,.28);
+  color: #fff3d8;
+}
+#screen-menu .menu-footer { color: rgba(232,211,179,.78); }
+@media (max-width: 640px) {
+  #screen-menu .menu-content {
+    width: 100%;
+    min-height: 100%;
+    justify-content: flex-end;
+    align-items: center;
+    padding: 28px 22px max(26px, env(safe-area-inset-bottom));
+    text-align: center;
+    background: linear-gradient(0deg, rgba(4,6,8,.90), rgba(4,6,8,.34) 72%, transparent);
+  }
+  #screen-menu .menu-brand { margin-bottom: 20px; }
+  #screen-menu .brand-accent-line { margin-left: auto; margin-right: auto; }
+  #screen-menu .brand-title { font-size: clamp(38px, 11vw, 54px); }
+  #screen-menu .brand-en { letter-spacing: 3px; }
+  #screen-menu .menu-nav { max-width: 360px; width: min(100%, 360px); }
+  #screen-menu .nav-item { min-height: 48px; }
+  #screen-menu .menu-footer { text-align: center; }
+}
