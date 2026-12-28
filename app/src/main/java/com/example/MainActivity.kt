@@ -15,20 +15,33 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,10 +51,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -49,7 +70,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.example.bridge.GameBridge
 import com.example.data.SaveRepository
 import com.example.ui.theme.StationBlue
-import com.example.ui.theme.StationBorder
 import com.example.ui.theme.StationMidnight
 import com.example.ui.theme.StationOrange
 import com.example.ui.theme.StationRed
@@ -162,7 +182,7 @@ private fun GameHostScreen(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
               )
-            setBackgroundColor(AndroidColor.parseColor("#06090F"))
+            setBackgroundColor(AndroidColor.parseColor("#040D14"))
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             overScrollMode = WebView.OVER_SCROLL_NEVER
@@ -198,7 +218,9 @@ private fun GameHostScreen(
                     if (assetPath.contains("..")) return null
                     return try {
                       val stream: InputStream = context.assets.open(assetPath)
-                      WebResourceResponse(mimeForPath(assetPath), "UTF-8", stream)
+                      val mime = mimeForPath(assetPath)
+                      val encoding = if (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json") || mime.contains("svg")) "UTF-8" else null
+                      WebResourceResponse(mime, encoding, stream)
                     } catch (_: Exception) {
                       WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), "".byteInputStream())
                     }
@@ -229,47 +251,12 @@ private fun GameHostScreen(
       )
     }
 
-    // Native atmospheric loading splash while WebGL shaders compile
-    AnimatedVisibility(visible = !isLoaded && loadError == null, exit = fadeOut()) {
-      Box(
-        modifier =
-          Modifier.fillMaxSize()
-            .background(
-              Brush.radialGradient(
-                colors = listOf(StationBorder.copy(alpha = 0.25f), StationMidnight)
-              )
-            ),
-        contentAlignment = Alignment.Center,
-      ) {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center,
-        ) {
-          Text(
-            text = stringResource(R.string.splash_title),
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onBackground,
-          )
-          Spacer(modifier = Modifier.height(6.dp))
-          Text(
-            text = stringResource(R.string.splash_subtitle),
-            style = MaterialTheme.typography.titleMedium,
-            color = StationRed,
-          )
-          Spacer(modifier = Modifier.height(22.dp))
-          LinearProgressIndicator(
-            modifier = Modifier.width(220.dp),
-            color = StationOrange,
-            trackColor = StationBlue.copy(alpha = 0.2f),
-          )
-          Spacer(modifier = Modifier.height(10.dp))
-          Text(
-            text = stringResource(R.string.splash_loading),
-            style = MaterialTheme.typography.labelSmall,
-            color = StationBlue,
-          )
-        }
-      }
+    // Cinematic animated native splash screen while WebGL & procedural textures initialize
+    AnimatedVisibility(
+      visible = !isLoaded && loadError == null,
+      exit = fadeOut(animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)),
+    ) {
+      CinematicSplashScreen()
     }
 
     // Safe error fallback
@@ -280,7 +267,7 @@ private fun GameHostScreen(
       ) {
         Column(
           modifier =
-            Modifier.border(1.dp, StationRed, RoundedCornerShape(8.dp))
+            Modifier.border(1.dp, StationRed, RoundedCornerShape(10.dp))
               .padding(24.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -307,6 +294,121 @@ private fun GameHostScreen(
           }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun CinematicSplashScreen() {
+  val inf = rememberInfiniteTransition(label = "splash")
+  val pulseScale by inf.animateFloat(
+    initialValue = 0.96f,
+    targetValue = 1.06f,
+    animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    label = "pulseScale",
+  )
+  val glowAlpha by inf.animateFloat(
+    initialValue = 0.35f,
+    targetValue = 0.85f,
+    animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    label = "glowAlpha",
+  )
+  val sweep by inf.animateFloat(
+    initialValue = -0.35f,
+    targetValue = 1.0f,
+    animationSpec = infiniteRepeatable(tween(1350, easing = LinearEasing), RepeatMode.Restart),
+    label = "sweep",
+  )
+
+  Box(
+    modifier =
+      Modifier.fillMaxSize()
+        .background(
+          Brush.radialGradient(
+            colors = listOf(Color(0xFF0D1B2A), Color(0xFF050B12), Color(0xFF03060A)),
+          )
+        ),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Box(
+          modifier =
+            Modifier.size(124.dp)
+              .scale(pulseScale)
+              .alpha(glowAlpha * 0.65f)
+              .background(
+                Brush.radialGradient(listOf(StationOrange.copy(alpha = 0.55f), Color.Transparent)),
+                shape = CircleShape,
+              )
+        )
+        Image(
+          painter = painterResource(id = R.drawable.ic_last_station_fg),
+          contentDescription = stringResource(R.string.app_name),
+          contentScale = ContentScale.Crop,
+          modifier =
+            Modifier.size(98.dp)
+              .clip(CircleShape)
+              .border(1.5.dp, StationOrange.copy(alpha = glowAlpha), CircleShape),
+        )
+      }
+
+      Spacer(modifier = Modifier.height(18.dp))
+
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = "آخرین",
+          style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
+          color = Color(0xFFF2F6FC),
+        )
+        Text(
+          text = "ایستگاه",
+          style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
+          color = StationOrange,
+        )
+      }
+
+      Spacer(modifier = Modifier.height(4.dp))
+
+      Text(
+        text = stringResource(R.string.splash_subtitle),
+        style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 5.sp),
+        color = StationRed.copy(alpha = 0.9f),
+      )
+
+      Spacer(modifier = Modifier.height(26.dp))
+
+      // Sleek custom glowing sweep loader bar
+      Box(
+        modifier =
+          Modifier.width(260.dp)
+            .height(4.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(StationBlue.copy(alpha = 0.16f)),
+      ) {
+        Box(
+          modifier =
+            Modifier.fillMaxHeight()
+              .fillMaxWidth(0.38f)
+              .offset(x = (sweep * 260f).dp)
+              .background(
+                Brush.horizontalGradient(
+                  listOf(Color.Transparent, StationOrange, Color(0xFFFFD07B), Color.Transparent),
+                )
+              )
+        )
+      }
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      Text(
+        text = stringResource(R.string.splash_loading),
+        style = MaterialTheme.typography.labelMedium,
+        color = StationBlue.copy(alpha = 0.85f),
+      )
     }
   }
 }

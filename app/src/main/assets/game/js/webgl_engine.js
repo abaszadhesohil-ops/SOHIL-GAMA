@@ -1,4 +1,4 @@
-/* THE LAST STATION - Custom High-Performance Offline WebGL 3D Engine */
+/* THE LAST STATION - Custom High-Performance Offline WebGL 3D Engine (Optimized for 4GB+ Android) */
 (function (global) {
   'use strict';
 
@@ -28,7 +28,9 @@
     }
   `;
 
-  const FRAG_SRC = `
+  function buildFragSrc(hasDerivatives) {
+    return `
+    ${hasDerivatives ? '#extension GL_OES_standard_derivatives : enable' : ''}
     precision mediump float;
 
     varying vec3 vWorldPos;
@@ -36,6 +38,11 @@
     varying vec2 vUV;
 
     uniform sampler2D uTex;
+    uniform sampler2D uNormMap;
+    uniform float uHasNorm;
+    uniform float uRoughness;
+    uniform float uMetallic;
+
     uniform vec3 uColor;
     uniform vec3 uEmissive;
     uniform float uAlpha;
@@ -60,6 +67,24 @@
     uniform vec3 uLightColor[${MAX_LIGHTS}];
     uniform float uLightRange[${MAX_LIGHTS}];
 
+    ${hasDerivatives ? `
+    vec3 perturbNormal(vec3 N, vec3 pos, vec2 uv) {
+      vec3 mapN = texture2D(uNormMap, uv).xyz * 2.0 - 1.0;
+      vec3 dp1 = dFdx(pos);
+      vec3 dp2 = dFdy(pos);
+      vec2 duv1 = dFdx(uv);
+      vec2 duv2 = dFdy(uv);
+      vec3 dp2perp = cross(dp2, N);
+      vec3 dp1perp = cross(N, dp1);
+      vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+      vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+      float maxLen = max(dot(T, T), dot(B, B));
+      if (maxLen < 0.000001) return N;
+      float invmax = inversesqrt(maxLen);
+      return normalize(mat3(T * invmax, B * invmax, N) * mapN);
+    }
+    ` : ''}
+
     void main() {
       vec4 texCol = texture2D(uTex, vUV);
       vec3 baseColor = texCol.rgb * uColor;
@@ -74,28 +99,42 @@
       }
 
       vec3 N = normalize(vNormal);
+      ${hasDerivatives ? `if (uHasNorm > 0.5) N = perturbNormal(N, vWorldPos, vUV);` : ''}
       vec3 V = normalize(uCamPos - vWorldPos);
 
-      // Subtle hemisphere ambient for readable dark horror silhouettes
+      // Physically-inspired metallic/roughness parameters
+      float rough = clamp(uRoughness, 0.12, 0.96);
+      float metal = clamp(uMetallic, 0.0, 1.0);
+      vec3 F0 = mix(vec3(0.04), baseColor, metal);
+      float kD = 1.0 - metal * 0.88;
+      float specPow = mix(max(uSpecPower, 56.0), 8.0, rough * rough);
+      float specGain = mix(0.95, 0.16, rough) * max(uSpecStrength, 0.18);
+
+      // Hemisphere ambient + floor-contact AO grounding walls & props
       float hemi = N.y * 0.5 + 0.5;
-      vec3 totalLight = baseColor * (uAmbient * (0.65 + 0.55 * hemi));
+      float contactAO = mix(0.62, 1.0, smoothstep(0.0, 0.48, vWorldPos.y));
+      float wallAO = mix(contactAO, 1.0, abs(vNormal.y));
+      vec3 totalLight = baseColor * kD * (uAmbient * (0.62 + 0.58 * hemi)) * wallAO;
       vec3 specAccum = vec3(0.0);
 
-      // Dynamic Flashlight Spotlight
+      // Dual-zone dynamic flashlight (warm-white hotspot core + cool scatter halo)
       if (uFlashIntensity > 0.01) {
         vec3 toLight = uFlashPos - vWorldPos;
         float d = length(toLight);
         if (d < uFlashRange) {
           vec3 L = toLight / max(d, 0.001);
           float theta = dot(-L, normalize(uFlashDir));
-          float spot = smoothstep(0.76, 0.96, theta);
+          float core = smoothstep(0.88, 0.985, theta);
+          float halo = smoothstep(0.72, 0.92, theta) * 0.46;
+          float spot = max(core, halo);
           float att = clamp(1.0 - d / uFlashRange, 0.0, 1.0);
           att = att * att * spot * uFlashIntensity;
           float diff = max(dot(N, L), 0.0);
-          vec3 fCol = vec3(0.95, 0.97, 1.0);
-          totalLight += baseColor * fCol * diff * att * 2.1;
+          vec3 fCol = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.96, 0.88), core);
+          totalLight += baseColor * kD * fCol * diff * att * 2.25;
           vec3 H = normalize(L + V);
-          specAccum += fCol * pow(max(dot(N, H), 0.0), uSpecPower) * att * uSpecStrength * 1.6;
+          float nh = max(dot(N, H), 0.0);
+          specAccum += mix(fCol, F0 * 2.0, metal) * pow(nh, specPow) * att * specGain * 1.95;
         }
       }
 
@@ -110,34 +149,36 @@
           float att = clamp(1.0 - d / rng, 0.0, 1.0);
           att = att * att;
           float diff = max(dot(N, L), 0.0);
-          totalLight += baseColor * uLightColor[i] * diff * att * 1.55;
+          totalLight += baseColor * kD * uLightColor[i] * diff * att * 1.68 * wallAO;
           vec3 H = normalize(L + V);
-          specAccum += uLightColor[i] * pow(max(dot(N, H), 0.0), uSpecPower) * att * uSpecStrength;
+          specAccum += mix(uLightColor[i], uLightColor[i] * F0 * 1.8, metal) * pow(max(dot(N, H), 0.0), specPow) * att * specGain * 1.18;
         }
       }
 
       vec3 col = totalLight + specAccum + uEmissive;
 
-      // Specular Fresnel wet-surface sheen for publish-grade tiles & steel
-      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0) * clamp(uSpecStrength, 0.0, 1.0);
-      col += mix(uFogColor, vec3(0.45, 0.62, 0.85), 0.35) * fresnel * 0.28;
+      // Controlled Schlick Fresnel wet/metallic grazing sheen
+      float ndv = clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0);
+      float ndv4 = ndv * ndv * ndv * ndv;
+      vec3 fresCol = mix(mix(uFogColor, vec3(0.48, 0.68, 0.90), 0.4), baseColor, metal);
+      col += fresCol * ndv4 * (1.0 - rough * 0.72) * 0.34;
 
-      // Subtle rim glow for dark cinematic silhouettes
-      float rim = pow(1.0 - max(dot(N, V), 0.0), 2.8);
-      col += uFogColor * rim * 0.16;
+      // Subtle atmospheric silhouette rim
+      col += uFogColor * (ndv * ndv * ndv) * 0.14;
 
-      // Exponential squared fog
+      // Exponential squared depth fog
       float dist = length(vWorldPos - uCamPos);
       float fog = clamp(1.0 - exp(-(uFogDensity * dist) * (uFogDensity * dist)), 0.0, 1.0);
       col = mix(col, uFogColor, fog);
 
-      // Filmic crisp tone curve
-      col = col / (col + vec3(0.80)) * 1.48;
+      // Filmic tone curve preserving shadow detail & crisp highlights
+      col = (col * (col * 0.45 + 0.95)) / (col * (col * 0.42 + 1.05) + 0.12);
       col = pow(max(col, vec3(0.0)), vec3(0.95));
 
       gl_FragColor = vec4(col, texCol.a * uAlpha);
     }
   `;
+  }
 
   function compileShader(gl, type, src) {
     const sh = gl.createShader(type);
@@ -286,7 +327,7 @@
     const vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
-    return { vbo, positions, speeds, count, bounds, color: bounds.color || [0.75, 0.85, 1.0], size: bounds.size || 2.5 };
+    return { vbo, positions, speeds, count, baseCount: count, bounds, color: bounds.color || [0.75, 0.85, 1.0], size: bounds.size || 2.5 };
   }
 
   const PART_VERT = `
@@ -313,32 +354,82 @@
     }
   `;
 
+  // Balanced Android Graphics Presets (MEDIUM is default for 4 GB RAM devices)
   const QUALITY_PRESETS = {
-    LOW:       { dpr: 0.75, maxLights: 5,  particles: 0.35, fogMult: 1.25 },
-    MEDIUM:    { dpr: 1.0,  maxLights: 8,  particles: 0.65, fogMult: 1.05 },
-    HIGH:      { dpr: 1.35, maxLights: 10, particles: 1.0,  fogMult: 0.95 },
-    ULTRA:     { dpr: 1.75, maxLights: 12, particles: 1.3,  fogMult: 0.85 },
-    CINEMATIC: { dpr: 2.0,  maxLights: 12, particles: 1.5,  fogMult: 0.8 }
+    LOW:       { dpr: 0.72, maxLights: 5,  particles: 0.30, fogMult: 1.25, cullDist: 34 },
+    MEDIUM:    { dpr: 1.0,  maxLights: 8,  particles: 0.65, fogMult: 1.05, cullDist: 48 },
+    HIGH:      { dpr: 1.35, maxLights: 10, particles: 1.0,  fogMult: 0.94, cullDist: 62 },
+    ULTRA:     { dpr: 1.75, maxLights: 12, particles: 1.3,  fogMult: 0.85, cullDist: 80 },
+    CINEMATIC: { dpr: 2.0,  maxLights: 12, particles: 1.4,  fogMult: 0.82, cullDist: 86 }
   };
 
   class WebGLEngine {
-    constructor(canvas, quality = 'HIGH') {
+    constructor(canvas, quality = 'MEDIUM') {
       this.canvas = canvas;
-      this.quality = QUALITY_PRESETS[quality] ? quality : 'HIGH';
-      const opts = { antialias: quality === 'HIGH' || quality === 'ULTRA' || quality === 'CINEMATIC', alpha: false, powerPreference: 'high-performance' };
+      this.quality = QUALITY_PRESETS[quality] ? quality : 'MEDIUM';
+      this.contextLost = false;
+
+      const opts = { antialias: this.quality !== 'LOW', alpha: false, powerPreference: 'high-performance' };
       this.gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
       if (!this.gl) throw new Error('WebGL is not supported on this device.');
 
+      // Graceful Android background/context-loss handling
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        this.contextLost = true;
+      }, false);
+      canvas.addEventListener('webglcontextrestored', () => {
+        this.contextLost = false;
+        this._initGL();
+      }, false);
+
+      this.meshes = [];
+      this.lights = [];
+      this.particles = null;
+      this.hasDeriv = !!this.gl.getExtension('OES_standard_derivatives');
+      this.matLib = null;
+      this.textures = null;
+      this.normalMaps = {};
+      this.geos = null;
+
+      this.fogColor = [0.028, 0.042, 0.072];
+      this.fogDensity = 0.062;
+      this.ambient = [0.16, 0.21, 0.28];
+
+      this.projMat = global.Math3D.Mat4.create();
+      this.viewMat = global.Math3D.Mat4.create();
+      this.modelMat = global.Math3D.Mat4.create();
+      this.normMat = new Float32Array(9);
+
+      this.lPosBuf = new Float32Array(MAX_LIGHTS * 3);
+      this.lColBuf = new Float32Array(MAX_LIGHTS * 3);
+      this.lRngBuf = new Float32Array(MAX_LIGHTS);
+      this._lightPool = [];
+      this._transparentPool = [];
+
+      this.fov = 66 * Math.PI / 180;
+      this.baseFov = this.fov;
+      this._initGL();
+      this.resize();
+    }
+
+    _initGL() {
       const gl = this.gl;
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.BACK);
       gl.clearColor(0.024, 0.035, 0.058, 1.0);
 
-      // Main shader
+      // Main shader (uses OES_standard_derivatives tangent-space normal mapping when supported)
+      this.hasDeriv = !!gl.getExtension('OES_standard_derivatives');
       this.prog = gl.createProgram();
       gl.attachShader(this.prog, compileShader(gl, gl.VERTEX_SHADER, VERT_SRC));
-      gl.attachShader(this.prog, compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC));
+      try {
+        gl.attachShader(this.prog, compileShader(gl, gl.FRAGMENT_SHADER, buildFragSrc(this.hasDeriv)));
+      } catch (_) {
+        this.hasDeriv = false;
+        gl.attachShader(this.prog, compileShader(gl, gl.FRAGMENT_SHADER, buildFragSrc(false)));
+      }
       gl.linkProgram(this.prog);
       if (!gl.getProgramParameter(this.prog, gl.LINK_STATUS)) {
         throw new Error('Program link error: ' + gl.getProgramInfoLog(this.prog));
@@ -354,6 +445,10 @@
         uNormalMat: gl.getUniformLocation(this.prog, 'uNormalMat'),
         uUVScale: gl.getUniformLocation(this.prog, 'uUVScale'),
         uTex: gl.getUniformLocation(this.prog, 'uTex'),
+        uNormMap: gl.getUniformLocation(this.prog, 'uNormMap'),
+        uHasNorm: gl.getUniformLocation(this.prog, 'uHasNorm'),
+        uRoughness: gl.getUniformLocation(this.prog, 'uRoughness'),
+        uMetallic: gl.getUniformLocation(this.prog, 'uMetallic'),
         uColor: gl.getUniformLocation(this.prog, 'uColor'),
         uEmissive: gl.getUniformLocation(this.prog, 'uEmissive'),
         uAlpha: gl.getUniformLocation(this.prog, 'uAlpha'),
@@ -396,32 +491,54 @@
         sphere: makeSphere(gl, 10, 12)
       };
 
-      this.textures = global.Textures.createTextures(gl, quality);
-      this.meshes = [];
-      this.lights = [];
-      this.particles = null;
+      if (global.Textures.createMaterialLibrary) {
+        this.matLib = global.Textures.createMaterialLibrary(gl, this.quality);
+        this.textures = this.matLib.diffuse;
+        this.normalMaps = this.matLib.normals || {};
+      } else {
+        this.textures = global.Textures.createTextures(gl, this.quality);
+        this.normalMaps = {};
+      }
 
-      this.fogColor = [0.028, 0.042, 0.072];
-      this.fogDensity = 0.062;
-      this.ambient = [0.16, 0.21, 0.28];
-
-      this.projMat = global.Math3D.Mat4.create();
-      this.viewMat = global.Math3D.Mat4.create();
-      this.modelMat = global.Math3D.Mat4.create();
-      this.normMat = new Float32Array(9);
-
-      this.lPosBuf = new Float32Array(MAX_LIGHTS * 3);
-      this.lColBuf = new Float32Array(MAX_LIGHTS * 3);
-      this.lRngBuf = new Float32Array(MAX_LIGHTS);
-
-      this.fov = 66 * Math.PI / 180;
-      this.resize();
+      // Restore particle GPU buffer seamlessly after Android WebGL context loss
+      if (this.particles && this.particles.bounds) {
+        const b = this.particles.bounds;
+        const cnt = this.particles.baseCount || this.particles.count;
+        this.particles = makeParticles(gl, cnt, b);
+      }
     }
 
     setQuality(q) {
-      if (QUALITY_PRESETS[q]) {
-        this.quality = q;
-        this.resize();
+      if (!QUALITY_PRESETS[q]) return;
+      const tierChanged = q !== this.quality;
+      const texTierChanged = tierChanged && (
+        (q === 'LOW' || this.quality === 'LOW') ||
+        (q === 'MEDIUM' || this.quality === 'MEDIUM')
+      );
+      this.quality = q;
+      if (texTierChanged && !this.contextLost) {
+        if (global.Textures.disposeMaterialLibrary && this.matLib) {
+          global.Textures.disposeMaterialLibrary(this.gl, this.matLib);
+        } else if (global.Textures.disposeTextures) {
+          global.Textures.disposeTextures(this.gl, this.textures);
+        }
+        if (global.Textures.createMaterialLibrary) {
+          this.matLib = global.Textures.createMaterialLibrary(this.gl, this.quality);
+          this.textures = this.matLib.diffuse;
+          this.normalMaps = this.matLib.normals || {};
+        } else {
+          this.textures = global.Textures.createTextures(this.gl, this.quality);
+          this.normalMaps = {};
+        }
+      }
+      this.resize();
+    }
+
+    setFov(deg) {
+      const target = (deg * Math.PI) / 180;
+      if (Math.abs(target - this.fov) > 0.002) {
+        this.fov = target;
+        global.Math3D.Mat4.perspective(this.projMat, this.fov, this.canvas.width / Math.max(1, this.canvas.height), 0.1, 110);
       }
     }
 
@@ -445,10 +562,33 @@
       }
     }
 
+    dispose() {
+      this.clearScene();
+      if (global.Textures && global.Textures.disposeMaterialLibrary && this.matLib) {
+        global.Textures.disposeMaterialLibrary(this.gl, this.matLib);
+      } else if (global.Textures && global.Textures.disposeTextures) {
+        global.Textures.disposeTextures(this.gl, this.textures);
+      }
+      if (this.geos) {
+        Object.keys(this.geos).forEach((k) => {
+          const g = this.geos[k];
+          this.gl.deleteBuffer(g.vbo);
+          this.gl.deleteBuffer(g.nbo);
+          this.gl.deleteBuffer(g.tbo);
+          this.gl.deleteBuffer(g.ibo);
+        });
+      }
+      if (this.prog) this.gl.deleteProgram(this.prog);
+      if (this.pProg) this.gl.deleteProgram(this.pProg);
+    }
+
     addMesh(opts) {
+      const texName = opts.tex || 'white';
+      const mats = global.Textures && global.Textures.MATERIALS;
+      const meta = (mats && (mats[texName] || mats.default)) || { roughness: 0.58, metallic: 0.08 };
       const m = {
         geo: opts.geo || 'box',
-        tex: opts.tex || 'white',
+        tex: texName,
         pos: opts.pos || [0, 0, 0],
         rot: opts.rot || [0, 0, 0],
         scale: opts.scale || [1, 1, 1],
@@ -456,10 +596,14 @@
         color: opts.color || [1, 1, 1],
         emissive: opts.emissive || [0, 0, 0],
         alpha: opts.alpha !== undefined ? opts.alpha : 1,
+        roughness: opts.roughness !== undefined ? opts.roughness : meta.roughness,
+        metallic: opts.metallic !== undefined ? opts.metallic : meta.metallic,
         specPower: opts.specPower || 28,
         specStrength: opts.specStrength !== undefined ? opts.specStrength : 0.25,
         unlit: !!opts.unlit,
+        additive: !!opts.additive,
         doubleSided: !!opts.doubleSided,
+        keepVisible: !!opts.keepVisible,
         visible: opts.visible !== false,
         id: opts.id || null,
         update: opts.update || null
@@ -486,11 +630,12 @@
 
     setParticles(bounds, baseCount) {
       if (this.particles) this.gl.deleteBuffer(this.particles.vbo);
-      const count = Math.max(20, Math.floor(baseCount * QUALITY_PRESETS[this.quality].particles));
+      const count = Math.max(18, Math.floor(baseCount * QUALITY_PRESETS[this.quality].particles));
       this.particles = makeParticles(this.gl, count, bounds);
     }
 
     render(time, dt, cam, flash) {
+      if (this.contextLost) return;
       const gl = this.gl;
       const preset = QUALITY_PRESETS[this.quality];
       const { Mat4 } = global.Math3D;
@@ -510,22 +655,25 @@
         if (this.meshes[i].update) this.meshes[i].update(this.meshes[i], time, dt);
       }
 
-      // Select nearest active lights (capped by quality preset)
-      const activeLights = [];
+      // Select nearest active lights using pooled array (zero GC churn)
+      const activeLights = this._lightPool;
+      activeLights.length = 0;
       for (let i = 0; i < this.lights.length; i++) {
         const l = this.lights[i];
         if (!l.enabled) continue;
         const dx = l.pos[0] - cam.x, dy = l.pos[1] - cam.y, dz = l.pos[2] - cam.z;
         const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 < (l.range + 16) * (l.range + 16)) {
-          activeLights.push({ l, d2 });
+        const maxR = l.range + 16;
+        if (d2 < maxR * maxR) {
+          l._d2 = d2;
+          activeLights.push(l);
         }
       }
-      activeLights.sort((a, b) => a.d2 - b.d2);
+      activeLights.sort((a, b) => a._d2 - b._d2);
       const numLights = Math.min(activeLights.length, preset.maxLights, MAX_LIGHTS);
 
       for (let i = 0; i < numLights; i++) {
-        const l = activeLights[i].l;
+        const l = activeLights[i];
         let mult = 1.0;
         if (l.flicker > 0) {
           const n = Math.sin(time * 21 + l.phase) * Math.sin(time * 43 + l.phase * 2.1);
@@ -561,14 +709,19 @@
       gl.uniform3fv(this.loc.uLightColor, this.lColBuf);
       gl.uniform1fv(this.loc.uLightRange, this.lRngBuf);
       gl.uniform1i(this.loc.uTex, 0);
+      gl.uniform1i(this.loc.uNormMap, 1);
 
       gl.enableVertexAttribArray(this.loc.aPos);
       gl.enableVertexAttribArray(this.loc.aNorm);
       gl.enableVertexAttribArray(this.loc.aUV);
 
-      const transparent = [];
+      const transparent = this._transparentPool;
+      transparent.length = 0;
+      const cullDist2 = preset.cullDist * preset.cullDist;
+      const useNorms = this.hasDeriv && this.quality !== 'LOW';
       let lastGeo = null;
       let lastTex = null;
+      let lastNorm = null;
 
       const drawMesh = (m) => {
         const g = this.geos[m.geo] || this.geos.box;
@@ -588,6 +741,13 @@
           gl.bindTexture(gl.TEXTURE_2D, tex);
           lastTex = tex;
         }
+        const normTex = (useNorms && !m.unlit && this.normalMaps) ? (this.normalMaps[m.tex] || null) : null;
+        if (normTex !== lastNorm) {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, normTex || tex);
+          gl.activeTexture(gl.TEXTURE0);
+          lastNorm = normTex;
+        }
         if (m.doubleSided) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE);
 
         Mat4.fromTRS(
@@ -601,6 +761,9 @@
         gl.uniformMatrix4fv(this.loc.uModel, false, this.modelMat);
         gl.uniformMatrix3fv(this.loc.uNormalMat, false, this.normMat);
         gl.uniform2f(this.loc.uUVScale, m.uvScale[0], m.uvScale[1]);
+        gl.uniform1f(this.loc.uHasNorm, normTex ? 1.0 : 0.0);
+        gl.uniform1f(this.loc.uRoughness, m.roughness);
+        gl.uniform1f(this.loc.uMetallic, m.metallic);
         gl.uniform3f(this.loc.uColor, m.color[0], m.color[1], m.color[2]);
         gl.uniform3f(this.loc.uEmissive, m.emissive[0], m.emissive[1], m.emissive[2]);
         gl.uniform1f(this.loc.uAlpha, m.alpha);
@@ -611,22 +774,37 @@
         gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
       };
 
-      // Opaque pass
+      // Opaque pass with distance + camera-forward frustum rejection culling
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       for (let i = 0; i < this.meshes.length; i++) {
         const m = this.meshes[i];
         if (!m.visible) continue;
-        if (m.alpha < 0.99) { transparent.push(m); continue; }
+        if (!m.keepVisible) {
+          const maxScale = Math.max(m.scale[0], m.scale[1], m.scale[2]);
+          if (maxScale < 6.0) {
+            const dx = m.pos[0] - cam.x;
+            const dz = m.pos[2] - cam.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > cullDist2) continue;
+            // Cull small props cleanly behind the camera view frustum
+            if (d2 > 14.0 && (dx * cam.fx + dz * cam.fz) < -maxScale * 1.4) continue;
+          }
+        }
+        if (m.alpha < 0.99 || m.additive) { transparent.push(m); continue; }
         drawMesh(m);
       }
 
-      // Transparent pass (cryo glass, volumetric beams, decals)
+      // Transparent & Additive volumetric light-cone pass
       if (transparent.length > 0) {
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
-        for (let i = 0; i < transparent.length; i++) drawMesh(transparent[i]);
+        for (let i = 0; i < transparent.length; i++) {
+          const m = transparent[i];
+          if (m.additive) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+          else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          drawMesh(m);
+        }
         gl.depthMask(true);
         gl.disable(gl.BLEND);
       }

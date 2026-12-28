@@ -17,7 +17,6 @@
     battery: 100,
     endingsUnlocked: [],
     settings: {
-      // Medium is the safe mobile-first default for phones with around 4 GB RAM.
       quality: 'MEDIUM',
       sensitivity: 1.0,
       masterVol: 0.85,

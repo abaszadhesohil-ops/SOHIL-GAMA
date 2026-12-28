@@ -11,27 +11,69 @@
 
   <!-- افکت‌های تصویری اتمسفر -->
   <div id="fx-vignette"></div>
+  <div id="fx-scanlines"></div>
   <div id="fx-danger"></div>
   <div id="fx-hidden"><span>مخفی شده‌اید — آرام نفس بکشید</span></div>
   <div id="fx-fade" class="hidden"></div>
 
-  <!-- منوی اصلی -->
-  <section id="screen-menu" class="screen overlay-menu">
-    <div class="menu-brand">
-      <div class="brand-kicker">بخش صفر // پروتکل زیرزمینی</div>
-      <h1 class="brand-title">آخرین <span>ایستگاه</span></h1>
-      <div class="brand-fa">THE LAST STATION</div>
+  <!-- صفحه لودینگ سینمایی -->
+  <section id="screen-loading" class="loading-screen">
+    <img src="img/menu_bg.jpg" alt="" class="loader-bg-img" />
+    <div class="loader-bg-veil"></div>
+    <div class="loader-core">
+      <div class="loader-emblem-wrap">
+        <div class="loader-ring"></div>
+        <img src="img/emblem.png" alt="آخرین ایستگاه" class="loader-emblem" />
+      </div>
+      <h2 class="loader-title">آخرین <span>ایستگاه</span></h2>
+      <div class="loader-track">
+        <div id="loader-bar" class="loader-fill"></div>
+      </div>
+      <div id="loader-status" class="loader-status">در حال آماده‌سازی…</div>
+      <div id="loader-tip" class="loader-tip">با دکمه «نشستن» صدای قدم‌هایتان را کاهش دهید تا موجود مرموز متوجه نشود.</div>
     </div>
-    <nav class="menu-actions">
-      <button class="btn-primary" id="btn-play">شروع بازی</button>
-      <button class="btn-secondary" id="btn-continue" disabled>ادامه بازی</button>
-      <button class="btn-secondary" id="btn-chapters">انتخاب فصل</button>
-      <button class="btn-secondary" id="btn-settings">تنظیمات</button>
-      <button class="btn-ghost" id="btn-credits">درباره سازندگان</button>
-    </nav>
-    <div class="menu-footer">
-      <span id="menu-endings-badge">پایان‌های باز شده: ۰ از ۲</span>
-      <span>نسخه آفلاین سه‌بعدی ۱.۰</span>
+  </section>
+
+  <!-- منوی اصلی سینمایی -->
+  <section id="screen-menu" class="screen overlay-menu hidden">
+    <div class="menu-bg-layer" aria-hidden="true">
+      <img src="img/menu_bg.jpg" alt="" class="menu-bg-img" />
+      <div class="menu-bg-red-pulse"></div>
+      <div class="menu-bg-lamp-pulse"></div>
+      <canvas id="menu-particles"></canvas>
+      <div class="menu-bg-veil"></div>
+    </div>
+
+    <div class="menu-content">
+      <header class="menu-brand">
+        <div class="brand-accent-line"></div>
+        <h1 class="brand-title">آخرین <span>ایستگاه</span></h1>
+        <div class="brand-en">THE LAST STATION</div>
+      </header>
+
+      <nav class="menu-nav" aria-label="منوی اصلی">
+        <button class="nav-item nav-primary menu-item" id="btn-play">
+          <span class="nav-label">شروع بازی</span>
+          <span class="nav-chevron">‹</span>
+        </button>
+        <button class="nav-item menu-item hidden" id="btn-continue">
+          <span class="nav-label">ادامه بازی</span>
+          <span class="nav-meta" id="continue-sub"></span>
+        </button>
+        <button class="nav-item menu-item" id="btn-chapters">
+          <span class="nav-label">انتخاب فصل</span>
+        </button>
+        <button class="nav-item menu-item" id="btn-settings">
+          <span class="nav-label">تنظیمات</span>
+        </button>
+        <button class="nav-item nav-subtle menu-item" id="btn-credits">
+          <span class="nav-label">سازندگان</span>
+        </button>
+      </nav>
+
+      <footer class="menu-footer">
+        <span id="menu-endings-badge">پایان‌ها: ۰ از ۲</span>
+      </footer>
     </div>
   </section>
 
@@ -63,11 +105,10 @@
         <div class="setting-row">
           <label>کیفیت گرافیک و تکسچر</label>
           <select id="set-quality">
-            <option value="LOW">پایین</option>
-            <option value="MEDIUM">متوسط</option>
-            <option value="HIGH">بالا (اولترا)</option>
-            <option value="ULTRA">فوق‌بالا</option>
-            <option value="CINEMATIC">سینمایی</option>
+            <option value="LOW">پایین (گوشی‌های ضعیف)</option>
+            <option value="MEDIUM">متوسط (پیشنهادی ۴ گیگ رم)</option>
+            <option value="HIGH">بالا (وضوح ۱۰۲۴px)</option>
+            <option value="ULTRA">فوق‌بالا (اولترا)</option>
           </select>
         </div>
         <div class="setting-row">
@@ -75,16 +116,16 @@
           <input type="range" id="set-sens" min="0.4" max="2.2" step="0.1" value="1.0" />
         </div>
         <div class="setting-row">
-          <label>صدای اصلی <span id="val-master">88%</span></label>
-          <input type="range" id="set-master" min="0" max="100" step="5" value="88" />
+          <label>صدای اصلی <span id="val-master">85%</span></label>
+          <input type="range" id="set-master" min="0" max="100" step="5" value="85" />
         </div>
         <div class="setting-row">
-          <label>صدای محیط و اتمسفر <span id="val-amb">72%</span></label>
-          <input type="range" id="set-amb" min="0" max="100" step="5" value="72" />
+          <label>صدای محیط و اتمسفر <span id="val-amb">70%</span></label>
+          <input type="range" id="set-amb" min="0" max="100" step="5" value="70" />
         </div>
         <div class="setting-row">
-          <label>افکت‌های صوتی <span id="val-sfx">95%</span></label>
-          <input type="range" id="set-sfx" min="0" max="100" step="5" value="95" />
+          <label>افکت‌های صوتی <span id="val-sfx">90%</span></label>
+          <input type="range" id="set-sfx" min="0" max="100" step="5" value="90" />
         </div>
         <div class="setting-toggles">
           <label class="toggle-chip"><input type="checkbox" id="set-mute" /> بی‌صدا</label>
@@ -112,8 +153,9 @@
       <div class="credits-body">
         <p><strong>آخرین ایستگاه — THE LAST STATION</strong></p>
         <p>داستان و کارگردانی فضا: ماجرای معمایی و ترسناک آراد در ۵ فصل و ۲ پایان کاملاً متفاوت.</p>
-        <p>موتور گرافیکی: WebGL اختصاصی آفلاین با تکسچرهای اولترا ۱۰۲۴ پیکسلی و فیلتر ناهمسان‌گرد.</p>
-        <p>سیستم صوتی: سنتز حرفه‌ای سه‌بعدی با ریورب تونل واقعی، اتمسفر چندلایه و ضربان قلب پویا.</p>
+        <p>موتور گرافیکی: WebGL اختصاصی با ۳۳ تکسچر رویه‌ای بهینه‌سازی‌شده، نگاشت نرمال (Normal Mapping)، مدل متالیک/زبری، سایه تماسی و بازتاب خیس (Fresnel).</p>
+        <p>فضاسازی ایرانی: کاشی‌کاری لعابی مترو، صندوق صدقه تعاملی، نقشه متروی تهران، تابلوی شهری و کیوسک شارژ بلیت.</p>
+        <p>سیستم صوتی: سنتز استریو سه‌بعدی با ریورب تونل واقعی، صدای قدم‌های جهت‌دار موجود فصل ۳، صدای سکه و ضربان قلب پویا.</p>
       </div>
     </div>
   </section>
@@ -125,7 +167,7 @@
         <div id="hud-fps" class="fps-chip hidden">60 FPS</div>
         <button class="hud-chip" id="btn-pause" title="توقف">توقف</button>
         <button class="hud-chip" id="btn-inv" title="موجودی">کیف</button>
-        <button class="hud-chip" id="btn-beam" title="قدرت نور">قوی</button>
+        <button class="hud-chip" id="btn-beam" title="قدرت نور">متوسط</button>
         <button class="hud-chip" id="btn-flash" title="چراغ‌قوه">
           <span class="chip-icon">🔦</span>
           <span class="bat-bar"><i id="bat-fill"></i></span>
@@ -167,9 +209,11 @@
 
   <!-- معرفی فصل -->
   <section id="screen-intro" class="screen intro-screen hidden">
+    <div class="intro-line"></div>
     <div class="intro-kicker" id="intro-num">فصل ۰۱</div>
     <h2 class="intro-title" id="intro-title">آخرین قطار</h2>
     <div class="intro-fa" id="intro-fa">THE LAST TRAIN</div>
+    <div class="intro-line"></div>
   </section>
 
   <!-- موجودی (کوله‌پشتی) -->

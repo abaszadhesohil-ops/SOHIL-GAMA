@@ -2,6 +2,15 @@
 (function (global) {
   'use strict';
 
+  let activeCleanup = null;
+  function cancelActive() {
+    if (activeCleanup) {
+      const fn = activeCleanup;
+      activeCleanup = null;
+      fn();
+    }
+  }
+
   /* 1. معمای تابلو برق و مدار قدرت (فصل ۲ و ۵) */
   function openBreakerPuzzle(container, title, onSolve, onClose, sound) {
     const target = [true, true, true, true, true, true];
@@ -198,9 +207,15 @@
     }
 
     const closeClean = () => {
+      if (solved) return;
       solved = true;
       cancelAnimationFrame(rafId);
+      activeCleanup = null;
       onClose();
+    };
+    activeCleanup = () => {
+      solved = true;
+      cancelAnimationFrame(rafId);
     };
 
     container.querySelector('#sig-f').oninput = (e) => { cur.freq = +e.target.value; sound.playPuzzleTick(); };
@@ -210,6 +225,7 @@
       if (cur.freq === target.freq && cur.amp === target.amp && cur.phase === target.phase) {
         solved = true;
         cancelAnimationFrame(rafId);
+        activeCleanup = null;
         sound.playPuzzleSolve();
         status.textContent = 'همگام‌سازی انجام شد!';
         setTimeout(() => onSolve(), 420);
@@ -223,5 +239,5 @@
     draw();
   }
 
-  global.Puzzles = { openBreakerPuzzle, openKeypadPuzzle, openSignalPuzzle };
+  global.Puzzles = { openBreakerPuzzle, openKeypadPuzzle, openSignalPuzzle, cancelActive };
 })(window);

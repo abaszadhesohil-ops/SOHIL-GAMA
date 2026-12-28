@@ -10,6 +10,8 @@
       this.sfxGain = null;
       this.reverb = null;
       this.reverbSend = null;
+      this.reverbBusLow = null;
+      this.reverbBusHigh = null;
       this.droneOsc1 = null;
       this.droneOsc2 = null;
       this.droneOsc3 = null;
@@ -25,6 +27,27 @@
       this.heartbeatTimer = 0;
       this.envEventTimer = 3.5;
       this.currentMood = 'menu';
+      this.activeVoices = 0;
+      this.maxVoices = 12;
+      this._timeouts = new Set();
+    }
+
+    _later(fn, ms) {
+      const id = setTimeout(() => {
+        this._timeouts.delete(id);
+        if (this.ctx && this.ctx.state === 'running' && this.enabled) fn();
+      }, ms);
+      this._timeouts.add(id);
+    }
+
+    suspend() {
+      this._timeouts.forEach(clearTimeout);
+      this._timeouts.clear();
+      if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+    }
+
+    resume() {
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     }
 
     unlock() {
@@ -57,13 +80,21 @@
       this.sfxGain.gain.value = this.sfxVol;
       this.sfxGain.connect(this.master);
 
-      // Synthesized subterranean concrete tunnel impulse response reverb
+      // Synthesized subterranean concrete tunnel impulse response reverb with shared zero-leak buses
       this.reverb = this.ctx.createConvolver();
       this.reverb.buffer = this._createTunnelImpulse(2.4, 2.8);
       this.reverbSend = this.ctx.createGain();
       this.reverbSend.gain.value = 0.42;
       this.reverbSend.connect(this.reverb);
       this.reverb.connect(this.master);
+
+      this.reverbBusLow = this.ctx.createGain();
+      this.reverbBusLow.gain.value = 0.32;
+      this.reverbBusLow.connect(this.reverbSend);
+
+      this.reverbBusHigh = this.ctx.createGain();
+      this.reverbBusHigh.gain.value = 0.78;
+      this.reverbBusHigh.connect(this.reverbSend);
 
       this._startAmbience();
       this.setMood(this.currentMood);
@@ -210,18 +241,23 @@
       if (this.humGain) this.humGain.gain.setTargetAtTime(p.hum, now, 0.5);
     }
 
-    _connect(node, wetAmt = 0.25) {
-      node.connect(this.sfxGain);
-      if (wetAmt > 0 && this.reverbSend) {
-        const send = this.ctx.createGain();
-        send.gain.value = wetAmt;
-        node.connect(send);
-        send.connect(this.reverbSend);
+    _connect(node, wetAmt = 0.25, pan = 0) {
+      let target = node;
+      if (Math.abs(pan) > 0.04 && this.ctx.createStereoPanner) {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        node.connect(panner);
+        target = panner;
       }
+      target.connect(this.sfxGain);
+      if (wetAmt >= 0.55 && this.reverbBusHigh) target.connect(this.reverbBusHigh);
+      else if (wetAmt >= 0.18 && this.reverbBusLow) target.connect(this.reverbBusLow);
+      return target;
     }
 
-    _tone(freq, dur, type = 'sine', vol = 0.25, slideTo = null, wet = 0.28) {
-      if (!this.ctx || !this.enabled) return;
+    _tone(freq, dur, type = 'sine', vol = 0.25, slideTo = null, wet = 0.28, pan = 0) {
+      if (!this.ctx || !this.enabled || this.activeVoices >= this.maxVoices) return;
+      this.activeVoices++;
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -232,13 +268,19 @@
       gain.gain.linearRampToValueAtTime(vol, now + Math.min(0.02, dur * 0.15));
       gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       osc.connect(gain);
-      this._connect(gain, wet);
+      const out = this._connect(gain, wet, pan);
+      osc.onended = () => {
+        this.activeVoices = Math.max(0, this.activeVoices - 1);
+        osc.disconnect(); gain.disconnect();
+        if (out !== gain) out.disconnect();
+      };
       osc.start(now);
       osc.stop(now + dur + 0.04);
     }
 
-    _noiseBurst(dur, filterFreq, vol = 0.22, q = 1.1, wet = 0.3) {
-      if (!this.ctx || !this.enabled) return;
+    _noiseBurst(dur, filterFreq, vol = 0.22, q = 1.1, wet = 0.3, pan = 0) {
+      if (!this.ctx || !this.enabled || this.activeVoices >= this.maxVoices) return;
+      this.activeVoices++;
       const now = this.ctx.currentTime;
       const len = Math.max(64, Math.floor(this.ctx.sampleRate * dur));
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -255,19 +297,26 @@
       gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       src.connect(flt);
       flt.connect(gain);
-      this._connect(gain, wet);
+      const out = this._connect(gain, wet, pan);
+      src.onended = () => {
+        this.activeVoices = Math.max(0, this.activeVoices - 1);
+        src.disconnect(); flt.disconnect(); gain.disconnect();
+        if (out !== gain) out.disconnect();
+      };
       src.start(now);
     }
 
-    /* Random ambient environmental storytelling sounds (drips & distant metallic groans) */
+    /* Random ambient environmental storytelling sounds (spatial drips & distant metallic groans) */
     _playWaterDrip() {
       const f = 920 + Math.random() * 580;
-      this._tone(f, 0.14, 'sine', 0.065, f * 1.48, 0.85);
+      const pan = (Math.random() - 0.5) * 1.4;
+      this._tone(f, 0.14, 'sine', 0.065, f * 1.48, 0.85, pan);
     }
 
     _playDistantMetalGroan() {
-      this._tone(86 + Math.random() * 35, 1.8, 'sawtooth', 0.045, 58, 0.9);
-      this._noiseBurst(1.1, 210, 0.055, 2.6, 0.9);
+      const pan = (Math.random() - 0.5) * 1.2;
+      this._tone(86 + Math.random() * 35, 1.8, 'sawtooth', 0.045, 58, 0.9, pan);
+      this._noiseBurst(1.1, 210, 0.055, 2.6, 0.9, pan);
     }
 
     playClick() {
@@ -307,6 +356,14 @@
       setTimeout(() => this._tone(3850, 0.12, 'triangle', 0.16, 3300, 0.62), 65);
       setTimeout(() => this._tone(2750, 0.16, 'sine', 0.12, 2200, 0.68), 140);
       this._noiseBurst(0.14, 1800, 0.12, 2.2, 0.5);
+    }
+
+    playEnemyStep(proximity = 0.5, pan = 0) {
+      // Heavy wet predatory thud echoing spatially through Tunnel 13
+      const v = Math.min(0.28, 0.06 + proximity * 0.22);
+      const p = 0.86 + Math.random() * 0.28;
+      this._tone(58 * p, 0.16, 'sine', v, 28, 0.65, pan);
+      this._noiseBurst(0.11, 310 * p, v * 0.68, 1.3, 0.58, pan);
     }
 
     playDoor(open = true) {

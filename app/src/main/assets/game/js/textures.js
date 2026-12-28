@@ -30,7 +30,7 @@
     return (v & (v - 1)) === 0 && v > 0;
   }
 
-  function uploadTexture(gl, canvas, repeat = true, anisoExt = null) {
+  function uploadTexture(gl, canvas, repeat = true, anisoExt = null, maxAniso = 8) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -41,9 +41,9 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      if (anisoExt) {
+      if (anisoExt && maxAniso > 1) {
         const maxA = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
-        gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxA));
+        gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(maxAniso, maxA));
       }
       gl.generateMipmap(gl.TEXTURE_2D);
     } else {
@@ -53,6 +53,85 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     }
     return tex;
+  }
+
+  /* Physically-inspired material metadata registry for WebGL shading */
+  const MATERIALS = {
+    wetTile:      { roughness: 0.24, metallic: 0.06, normalStrength: 1.85 },
+    concrete:     { roughness: 0.86, metallic: 0.02, normalStrength: 2.35 },
+    tunnelWall:   { roughness: 0.88, metallic: 0.04, normalStrength: 2.85 },
+    tunnelSign:   { roughness: 0.42, metallic: 0.32, normalStrength: 1.1 },
+    metroSign:    { roughness: 0.36, metallic: 0.25, normalStrength: 0.6 },
+    trainFloor:   { roughness: 0.38, metallic: 0.12, normalStrength: 1.75 },
+    trainSteel:   { roughness: 0.32, metallic: 0.82, normalStrength: 1.45 },
+    trainSeat:    { roughness: 0.62, metallic: 0.02, normalStrength: 1.65 },
+    labFloor:     { roughness: 0.22, metallic: 0.10, normalStrength: 1.15 },
+    labWall:      { roughness: 0.48, metallic: 0.28, normalStrength: 1.55 },
+    monolith:     { roughness: 0.18, metallic: 0.45, normalStrength: 2.65 },
+    blastDoor:    { roughness: 0.40, metallic: 0.72, normalStrength: 2.1 },
+    locker:       { roughness: 0.38, metallic: 0.74, normalStrength: 1.5 },
+    elecPanel:    { roughness: 0.44, metallic: 0.58, normalStrength: 1.6 },
+    tilePersian:  { roughness: 0.26, metallic: 0.08, normalStrength: 2.2 },
+    sadagheh:     { roughness: 0.30, metallic: 0.68, normalStrength: 1.4 },
+    kerbIR:       { roughness: 0.72, metallic: 0.02, normalStrength: 1.75 },
+    enemyFlesh:   { roughness: 0.34, metallic: 0.10, normalStrength: 2.95 },
+    rustPipe:     { roughness: 0.64, metallic: 0.68, normalStrength: 2.6 },
+    ceilingGrate: { roughness: 0.52, metallic: 0.70, normalStrength: 2.2 },
+    metroMapIR:   { roughness: 0.28, metallic: 0.06, normalStrength: 0.4 },
+    tehranSign:   { roughness: 0.34, metallic: 0.38, normalStrength: 0.8 },
+    vendingIR:    { roughness: 0.32, metallic: 0.48, normalStrength: 1.1 },
+    posterIR:     { roughness: 0.78, metallic: 0.0,  normalStrength: 0.6 },
+    default:      { roughness: 0.58, metallic: 0.08, normalStrength: 0.0 }
+  };
+
+  /* Seamless Sobel 3x3 Tangent-Space Normal Map Generator from Diffuse Luminance */
+  function buildNormalCanvas(srcCanvas, targetSz, strength = 2.0) {
+    const tmp = makeCanvas(targetSz, targetSz);
+    const tctx = tmp.getContext('2d');
+    tctx.drawImage(srcCanvas, 0, 0, targetSz, targetSz);
+    const src = tctx.getImageData(0, 0, targetSz, targetSz).data;
+    const outImg = tctx.createImageData(targetSz, targetSz);
+    const dst = outImg.data;
+    const mask = targetSz - 1; // targetSz is strict Power-Of-Two for fast wrapping
+
+    const lum = (x, y) => {
+      const idx = (((y & mask) * targetSz) + (x & mask)) * 4;
+      return (src[idx] * 0.299 + src[idx + 1] * 0.587 + src[idx + 2] * 0.114) / 255.0;
+    };
+
+    for (let y = 0; y < targetSz; y++) {
+      for (let x = 0; x < targetSz; x++) {
+        const tl = lum(x - 1, y - 1), tc = lum(x, y - 1), tr = lum(x + 1, y - 1);
+        const ml = lum(x - 1, y),                        mr = lum(x + 1, y);
+        const bl = lum(x - 1, y + 1), bc = lum(x, y + 1), br = lum(x + 1, y + 1);
+        const dx = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
+        const dy = (bl + 2 * bc + br) - (tl + 2 * tc + tr);
+        let nx = -dx * strength;
+        let ny = -dy * strength;
+        let nz = 1.0;
+        const inv = 1.0 / Math.hypot(nx, ny, nz);
+        const oi = (y * targetSz + x) * 4;
+        dst[oi]     = Math.max(0, Math.min(255, Math.round((nx * inv * 0.5 + 0.5) * 255)));
+        dst[oi + 1] = Math.max(0, Math.min(255, Math.round((ny * inv * 0.5 + 0.5) * 255)));
+        dst[oi + 2] = Math.max(0, Math.min(255, Math.round((nz * inv * 0.5 + 0.5) * 255)));
+        dst[oi + 3] = 255;
+      }
+    }
+    tctx.putImageData(outImg, 0, 0);
+    return tmp;
+  }
+
+  function disposeTextures(gl, texMap) {
+    if (!texMap) return;
+    Object.keys(texMap).forEach((k) => {
+      if (texMap[k]) gl.deleteTexture(texMap[k]);
+    });
+  }
+
+  function disposeMaterialLibrary(gl, lib) {
+    if (!lib) return;
+    disposeTextures(gl, lib.diffuse);
+    disposeTextures(gl, lib.normals);
   }
 
   /* Multi-octave surface grime, micro-grain, and ambient speckle */
@@ -113,10 +192,21 @@
     });
   }
 
-  function createTextures(gl, quality) {
+  function createMaterialLibrary(gl, quality) {
     const aniso = getAnisoExt(gl);
-    const sz = (quality === 'LOW') ? 512 : 1024;
+    const maxAniso = (quality === 'LOW') ? 1 : (quality === 'MEDIUM') ? 4 : 8;
+    const sz = (quality === 'LOW') ? 256 : (quality === 'MEDIUM') ? 512 : 1024;
+    const normSz = (quality === 'LOW') ? 0 : (quality === 'MEDIUM') ? 256 : 512;
     const t = {};
+    const normals = {};
+    const up = (c, rep = true, key = null) => {
+      const tex = uploadTexture(gl, c, rep, aniso, maxAniso);
+      if (key && normSz > 0 && MATERIALS[key] && MATERIALS[key].normalStrength > 0.35) {
+        const nc = buildNormalCanvas(c, normSz, MATERIALS[key].normalStrength);
+        normals[key] = uploadTexture(gl, nc, rep, aniso, Math.min(2, maxAniso));
+      }
+      return tex;
+    };
 
     // 1. ULTRA Wet Reflective Metro Platform Tile (Ref 01)
     {
@@ -161,7 +251,7 @@
       }
       drawCracks(x, sz, sz, 1109, 6, 0.38);
       drawMicroGrain(x, sz, sz, 1120, 0.22, -4);
-      t.wetTile = uploadTexture(gl, c, true, aniso);
+      t.wetTile = up(c, true, 'wetTile');
     }
 
     // 2. ULTRA Weathered Subterranean Concrete Wall
@@ -205,7 +295,7 @@
       }
       drawCracks(x, sz, sz, 2310, 9, 0.48);
       drawMicroGrain(x, sz, sz, 2319, 0.25, 2);
-      t.concrete = uploadTexture(gl, c, true, aniso);
+      t.concrete = up(c, true, 'concrete');
     }
 
     // 3. ULTRA Tunnel 13 Brick & Riveted Arch Wall (Ref 03)
@@ -240,7 +330,7 @@
       x.fillRect(0, sz * 0.65, sz, sz * 0.35);
       drawCracks(x, sz, sz, 3312, 8, 0.55);
       drawMicroGrain(x, sz, sz, 3320, 0.28, 10);
-      t.tunnelWall = uploadTexture(gl, c, true, aniso);
+      t.tunnelWall = up(c, true, 'tunnelWall');
     }
 
     // 4. ULTRA TUNNEL 13 Sign (1024x256 Power-Of-Two for WebGL1 mipmaps)
@@ -275,7 +365,7 @@
         x.fillStyle = rg;
         x.fillRect(rx - rr, ry - rr, rr * 2, rr * 2);
       }
-      t.tunnelSign = uploadTexture(gl, c, false, aniso);
+      t.tunnelSign = up(c, false, 'tunnelSign');
     }
 
     // 5. ULTRA Metro Station Hanging Sign (1024x256 Power-Of-Two for WebGL1 mipmaps)
@@ -306,7 +396,7 @@
       x.fillStyle = '#d4a652';
       x.font = 'bold 40px sans-serif';
       x.fillText('ایستگاه مترو — خط صفر', 284, 182);
-      t.metroSign = uploadTexture(gl, c, false, aniso);
+      t.metroSign = up(c, false, 'metroSign');
     }
 
     // 6. ULTRA Subway Train Floor (Ref 02)
@@ -337,7 +427,7 @@
       x.fillRect(sz * 0.055, 0, 14, sz);
       x.fillRect(sz * 0.945 - 14, 0, 14, sz);
       drawMicroGrain(x, sz, sz, 6109, 0.22, 0);
-      t.trainFloor = uploadTexture(gl, c, true, aniso);
+      t.trainFloor = up(c, true, 'trainFloor');
     }
 
     // 7. ULTRA Brushed Stainless Steel Train Wall (Ref 02)
@@ -364,7 +454,7 @@
       x.fillRect(sz * 0.5 + 3, 0, 2, sz);
       drawRivets(x, [[26,42],[26,sz-42],[sz-26,42],[sz-26,sz-42],[sz/2-22,42],[sz/2+22,42]], 6, '#a0aab8', '#0d1015');
       drawMicroGrain(x, sz, sz, 7112, 0.14, 0);
-      t.trainSteel = uploadTexture(gl, c, true, aniso);
+      t.trainSteel = up(c, true, 'trainSteel');
     }
 
     // 8. ULTRA Worn Crimson Ribbed Vinyl Subway Seat (Ref 02)
@@ -387,7 +477,7 @@
         x.fillRect(rx + 28, 0, 6, 512);
       }
       drawMicroGrain(x, 512, 512, 8104, 0.28, 12);
-      t.trainSeat = uploadTexture(gl, c, true, aniso);
+      t.trainSeat = up(c, true, 'trainSeat');
     }
 
     // 9. ULTRA Laboratory Reflective Slate Tile Floor (Ref 04)
@@ -411,7 +501,7 @@
         }
       }
       drawMicroGrain(x, sz, sz, 9109, 0.14, -6);
-      t.labFloor = uploadTexture(gl, c, true, aniso);
+      t.labFloor = up(c, true, 'labFloor');
     }
 
     // 10. ULTRA Clean-Room Industrial Lab Wall (Ref 04)
@@ -440,7 +530,7 @@
       }
       drawRivets(x, [[36,36],[sz-36,36],[36,sz*0.58],[sz-36,sz*0.58]], 6, '#7ba4c7', '#0a1018');
       drawMicroGrain(x, sz, sz, 10031, 0.15, -4);
-      t.labWall = uploadTexture(gl, c, true, aniso);
+      t.labWall = up(c, true, 'labWall');
     }
 
     // 11. ULTRA High-Res Cyan Diagnostic Monitor (512x256 Power-Of-Two)
@@ -491,7 +581,7 @@
       x.fillStyle = '#3ef5a8';
       x.font = 'bold 19px monospace';
       x.fillText('CORE SYNC: 94.2%', 284, 210);
-      t.monitorBlue = uploadTexture(gl, c, false, aniso);
+      t.monitorBlue = uploadTexture(gl, c, false, aniso, maxAniso);
     }
 
     // 12. ULTRA Critical Warning Monitor (512x256 Power-Of-Two)
@@ -512,7 +602,7 @@
       x.fillStyle = '#ffd594';
       x.font = 'bold 24px sans-serif';
       x.fillText('فوراً محل را ترک کنید', 256, 200);
-      t.monitorWarn = uploadTexture(gl, c, false, aniso);
+      t.monitorWarn = uploadTexture(gl, c, false, aniso, maxAniso);
     }
 
     // 13. ULTRA Cryo Containment Fluid Glass (Ref 04)
@@ -533,7 +623,7 @@
         x.fillStyle = bg;
         x.beginPath(); x.arc(bx, by, br, 0, Math.PI * 2); x.fill();
       }
-      t.cryoGlass = uploadTexture(gl, c, true, aniso);
+      t.cryoGlass = uploadTexture(gl, c, true, aniso, maxAniso);
     }
 
     // 14. ULTRA Fractured Obsidian Monolith with Glowing Crimson Veins (Ref 08B)
@@ -565,7 +655,7 @@
         x.restore();
       }
       drawMicroGrain(x, sz, sz, 1430, 0.24, -6);
-      t.monolith = uploadTexture(gl, c, true, aniso);
+      t.monolith = up(c, true, 'monolith');
     }
 
     // 15. ULTRA Heavy Security Blast Door
@@ -593,7 +683,7 @@
       drawRivets(x, [[46,46],[466,46],[46,512],[466,512],[46,978],[466,978]], 9, '#8b96a4', '#0b0e13');
       drawCracks(x, 512, 1024, 1510, 4, 0.28);
       drawMicroGrain(x, 512, 1024, 1515, 0.22, 2);
-      t.blastDoor = uploadTexture(gl, c, false, aniso);
+      t.blastDoor = up(c, false, 'blastDoor');
     }
 
     // 16. ULTRA Hiding Locker Door
@@ -615,7 +705,7 @@
       // Brushed chrome handle
       x.fillStyle = '#a8b8c9'; x.fillRect(392, 468, 28, 104);
       drawMicroGrain(x, 512, 1024, 1612, 0.18, 0);
-      t.locker = uploadTexture(gl, c, false, aniso);
+      t.locker = up(c, false, 'locker');
     }
 
     // 17. ULTRA Electrical Breaker Panel
@@ -631,7 +721,7 @@
       x.fillStyle = '#32e872'; x.beginPath(); x.arc(320, 412, 18, 0, Math.PI * 2); x.fill();
       drawRivets(x, [[42,42],[470,42],[42,470],[470,470]], 8, '#95a2b0', '#0a0e13');
       drawMicroGrain(x, 512, 512, 1711, 0.18, 4);
-      t.elecPanel = uploadTexture(gl, c, false, aniso);
+      t.elecPanel = up(c, false, 'elecPanel');
     }
 
     // 18. Aged Paper Memo / Note
@@ -642,7 +732,7 @@
       x.fillStyle = '#2d261f';
       for (let i = 0; i < 9; i++) x.fillRect(52, 78 + i * 44, 300 + ((i * 57) % 108), 8);
       x.fillStyle = '#922020'; x.fillRect(320, 36, 140, 42);
-      t.notePaper = uploadTexture(gl, c, false, aniso);
+      t.notePaper = uploadTexture(gl, c, false, aniso, maxAniso);
     }
 
     // 19. Golden Dawn Daylight Exit Portal (Ref 08A)
@@ -654,14 +744,14 @@
       g.addColorStop(0.78, '#965824');
       g.addColorStop(1, '#22140c');
       x.fillStyle = g; x.fillRect(0, 0, 512, 512);
-      t.dawnExit = uploadTexture(gl, c, false, aniso);
+      t.dawnExit = uploadTexture(gl, c, false, aniso, maxAniso);
     }
 
     // 20. White fallback
     {
       const c = makeCanvas(4, 4), x = c.getContext('2d');
       x.fillStyle = '#ffffff'; x.fillRect(0, 0, 4, 4);
-      t.white = uploadTexture(gl, c, true, aniso);
+      t.white = uploadTexture(gl, c, true, aniso, maxAniso);
     }
 
     // 21. IRANIAN ICONIC BLUE CHARITY BOX — صندوق صدقه (512x1024 POT)
@@ -726,7 +816,7 @@
         g.addColorStop(1, 'rgba(0,0,0,0)');
         x.fillStyle = g; x.fillRect(sx, 0, 3 + rnd() * 8, 600);
       }
-      t.sadagheh = uploadTexture(gl, c, false, aniso);
+      t.sadagheh = up(c, false, 'sadagheh');
     }
 
     // 22. IRANIAN PERSIAN METRO CERAMIC TILE WALL (sz x sz POT)
@@ -779,7 +869,7 @@
       }
       drawCracks(x, sz, sz, 2209, 6, 0.42);
       drawMicroGrain(x, sz, sz, 2212, 0.16, 0);
-      t.tilePersian = uploadTexture(gl, c, true, aniso);
+      t.tilePersian = up(c, true, 'tilePersian');
     }
 
     // 23. TEHRAN METRO ROUTE MAP LIGHTBOX (1024x512 POT)
@@ -813,7 +903,7 @@
       x.beginPath(); x.arc(600, 360, 26, 0, Math.PI * 2); x.stroke();
       x.fillStyle = '#ff8a80'; x.textAlign = 'center'; x.font = 'bold 24px sans-serif';
       x.fillText('آخرین ایستگاه؟', 600, 412);
-      t.metroMapIR = uploadTexture(gl, c, false, aniso);
+      t.metroMapIR = up(c, false, 'metroMapIR');
     }
 
     // 24. IRANIAN MUNICIPAL BLUE DIRECTION SIGN (1024x256 POT)
@@ -831,7 +921,7 @@
       x.beginPath(); x.moveTo(74, 128); x.lineTo(154, 72); x.lineTo(154, 104); x.lineTo(222, 104);
       x.lineTo(222, 152); x.lineTo(154, 152); x.lineTo(154, 184); x.closePath(); x.fill();
       drawMicroGrain(x, 1024, 256, 2401, 0.14, 0);
-      t.tehranSign = uploadTexture(gl, c, false, aniso);
+      t.tehranSign = up(c, false, 'tehranSign');
     }
 
     // 25. IRANIAN METRO TICKET / CARD CHARGE KIOSK (512x1024 POT)
@@ -858,7 +948,7 @@
       x.fillStyle = '#0c141d'; x.fillRect(110, 718, 292, 160);
       x.fillStyle = '#9aa8b8'; x.fillRect(130, 742, 252, 14);
       drawMicroGrain(x, 512, 1024, 2501, 0.14, 0);
-      t.vendingIR = uploadTexture(gl, c, false, aniso);
+      t.vendingIR = up(c, false, 'vendingIR');
     }
 
     // 26. IRANIAN STATION NOTICE BOARD (512x1024 POT)
@@ -888,7 +978,7 @@
       x.fillStyle = '#0d47a1'; x.font = 'bold 30px sans-serif'; x.fillText('حفظ نظافت ایستگاه', 256, 818);
       x.fillStyle = '#1a237e'; x.font = 'bold 24px sans-serif'; x.fillText('نشانه فرهنگ شهروندی است', 256, 874);
       drawMicroGrain(x, 512, 1024, 2601, 0.16, 4);
-      t.posterIR = uploadTexture(gl, c, false, aniso);
+      t.posterIR = up(c, false, 'posterIR');
     }
 
     // 27. IRANIAN PLATFORM / STREET CURBSTONE (512x256 POT)
@@ -900,11 +990,166 @@
         x.strokeStyle = 'rgba(0,0,0,0.4)'; x.lineWidth = 4; x.strokeRect(i * 128, 0, 128, 256);
       }
       drawMicroGrain(x, 512, 256, 2701, 0.28, 6);
-      t.kerbIR = uploadTexture(gl, c, true, aniso);
+      t.kerbIR = up(c, true, 'kerbIR');
     }
 
-    return t;
+    // 28. CHAPTER 3 ENEMY ORGANIC CHARRED FLESH & SINEW (512x512 POT)
+    {
+      const eSz = (quality === 'LOW') ? 256 : 512;
+      const c = makeCanvas(eSz, eSz), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, eSz, eSz);
+      g.addColorStop(0, '#271e22');
+      g.addColorStop(0.5, '#191418');
+      g.addColorStop(1, '#100d11');
+      x.fillStyle = g;
+      x.fillRect(0, 0, eSz, eSz);
+      // Muscle striations & wet bruised sinew bands
+      const rnd = seededRand(2801);
+      for (let i = 0; i < 42; i++) {
+        const sx = rnd() * eSz;
+        const w = 3 + rnd() * 14;
+        const sg = x.createLinearGradient(sx, 0, sx + w, 0);
+        sg.addColorStop(0, 'rgba(6,4,6,0)');
+        sg.addColorStop(0.5, rnd() > 0.35 ? 'rgba(68,42,46,0.42)' : 'rgba(95,72,70,0.24)');
+        sg.addColorStop(1, 'rgba(6,4,6,0)');
+        x.fillStyle = sg;
+        x.fillRect(sx, 0, w, eSz);
+      }
+      // Subtle crimson/pale capillary veins
+      for (let v = 0; v < 18; v++) {
+        let px = rnd() * eSz, py = rnd() * eSz;
+        x.strokeStyle = v % 3 === 0 ? 'rgba(130,28,34,0.38)' : 'rgba(105,82,88,0.25)';
+        x.lineWidth = 1.2 + rnd() * 2;
+        x.beginPath(); x.moveTo(px, py);
+        for (let s = 0; s < 6; s++) {
+          px += (rnd() - 0.5) * eSz * 0.16;
+          py += (rnd() - 0.5) * eSz * 0.16;
+          x.lineTo(px, py);
+        }
+        x.stroke();
+      }
+      drawCracks(x, eSz, eSz, 2810, 10, 0.52);
+      drawMicroGrain(x, eSz, eSz, 2815, 0.28, 6);
+      t.enemyFlesh = up(c, true, 'enemyFlesh');
+    }
+
+    // 29. CORRODED INDUSTRIAL IRON PIPE (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 512, 0);
+      g.addColorStop(0, '#1f2329');
+      g.addColorStop(0.32, '#434952');
+      g.addColorStop(0.6, '#2d3239');
+      g.addColorStop(1, '#181b20');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 512, 512);
+      // Bolted flange collars
+      [128, 384].forEach((fy) => {
+        x.fillStyle = '#525862'; x.fillRect(0, fy - 14, 512, 28);
+        x.fillStyle = '#12151a'; x.fillRect(0, fy - 16, 512, 4); x.fillRect(0, fy + 12, 512, 4);
+        drawRivets(x, [[36,fy],[128,fy],[220,fy],[312,fy],[404,fy],[476,fy]], 5, '#96a0ac', '#0a0d11');
+      });
+      // Rust corrosion patches
+      const rnd = seededRand(2901);
+      for (let i = 0; i < 32; i++) {
+        const rx = rnd() * 512, ry = rnd() * 512, rr = 14 + rnd() * 44;
+        const rg = x.createRadialGradient(rx, ry, 2, rx, ry, rr);
+        rg.addColorStop(0, 'rgba(98,46,20,0.52)');
+        rg.addColorStop(1, 'rgba(65,30,14,0)');
+        x.fillStyle = rg;
+        x.fillRect(rx - rr, ry - rr, rr * 2, rr * 2);
+      }
+      drawMicroGrain(x, 512, 512, 2909, 0.24, 6);
+      t.rustPipe = up(c, true, 'rustPipe');
+    }
+
+    // 30. INDUSTRIAL CEILING GRATE & CABLE TRAY (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#0d1117';
+      x.fillRect(0, 0, 512, 512);
+      // Heavy structural steel ribs
+      x.fillStyle = '#252c36';
+      for (let i = 0; i < 512; i += 128) {
+        x.fillRect(i, 0, 20, 512);
+        x.fillRect(0, i, 512, 20);
+      }
+      // Fine ventilation mesh slats
+      x.fillStyle = '#181e26';
+      for (let y = 26; y < 512; y += 32) {
+        x.fillRect(0, y, 512, 8);
+      }
+      // Subtle rusted bolt points
+      drawRivets(x, [[10,10],[138,10],[266,10],[394,10],[10,266],[266,266]], 4, '#5a6675', '#06080b');
+      drawMicroGrain(x, 512, 512, 3001, 0.18, 0);
+      t.ceilingGrate = up(c, true, 'ceilingGrate');
+    }
+
+    // 31. FLOOR DEBRIS & GRIME DECAL PATCH (512x512 POT, transparent alpha)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.clearRect(0, 0, 512, 512);
+      const rg = x.createRadialGradient(256, 256, 18, 256, 256, 228);
+      rg.addColorStop(0, 'rgba(12,10,9,0.58)');
+      rg.addColorStop(0.55, 'rgba(22,18,15,0.28)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = rg;
+      x.fillRect(0, 0, 512, 512);
+      const rnd = seededRand(3101);
+      for (let i = 0; i < 55; i++) {
+        const a = rnd() * Math.PI * 2;
+        const r = Math.pow(rnd(), 0.7) * 185;
+        const px = 256 + Math.cos(a) * r;
+        const py = 256 + Math.sin(a) * r;
+        const s = 3 + rnd() * 14;
+        x.fillStyle = `rgba(${38 + Math.floor(rnd() * 34)},${34 + Math.floor(rnd() * 28)},${30 + Math.floor(rnd() * 22)},0.72)`;
+        x.fillRect(px, py, s, s * (0.6 + rnd() * 0.8));
+      }
+      t.debrisDecal = up(c, false);
+    }
+
+    // 32. SOFT VOLUMETRIC LIGHT CONE GRADIENT (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      x.clearRect(0, 0, 256, 256);
+      const g = x.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, 'rgba(255,255,255,0.24)');
+      g.addColorStop(0.45, 'rgba(255,255,255,0.08)');
+      g.addColorStop(1, 'rgba(255,255,255,0.0)');
+      x.fillStyle = g;
+      x.beginPath();
+      x.moveTo(86, 0); x.lineTo(170, 0);
+      x.lineTo(256, 256); x.lineTo(0, 256);
+      x.closePath();
+      x.fill();
+      t.lightCone = up(c, false);
+    }
+
+    // 33. SOFT CONTACT BLOB SHADOW DECAL (128x128 POT, radial alpha)
+    {
+      const c = makeCanvas(128, 128), x = c.getContext('2d');
+      x.clearRect(0, 0, 128, 128);
+      const rg = x.createRadialGradient(64, 64, 6, 64, 64, 62);
+      rg.addColorStop(0, 'rgba(0,0,0,0.78)');
+      rg.addColorStop(0.55, 'rgba(0,0,0,0.38)');
+      rg.addColorStop(1, 'rgba(0,0,0,0.0)');
+      x.fillStyle = rg;
+      x.fillRect(0, 0, 128, 128);
+      t.shadowBlob = uploadTexture(gl, c, false, aniso, 1);
+    }
+
+    return { diffuse: t, normals };
   }
 
-  global.Textures = { createTextures };
+  function createTextures(gl, quality) {
+    return createMaterialLibrary(gl, quality).diffuse;
+  }
+
+  global.Textures = {
+    MATERIALS,
+    createTextures,
+    createMaterialLibrary,
+    disposeTextures,
+    disposeMaterialLibrary
+  };
 })(window);

@@ -40,13 +40,30 @@
     return m;
   }
 
-  /* Reusable hanging fluorescent ceiling light fixture */
-  function addCeilingLight(engine, x, y, z, color, range, flicker = 0) {
+  /* Reusable hanging fluorescent ceiling light fixture + subtle volumetric haze shaft */
+  function addCeilingLight(engine, x, y, z, color, range, flicker = 0, addCone = true) {
     engine.addMesh({
       geo: 'box', tex: 'white', pos: [x, y, z], scale: [1.4, 0.08, 0.24],
       color, emissive: [color[0] * 2.1, color[1] * 2.1, color[2] * 2.1], unlit: true
     });
+    if (addCone) {
+      engine.addMesh({
+        geo: 'plane', tex: 'lightCone', pos: [x, y - 1.75, z], scale: [3.4, 3.4, 1],
+        color, alpha: 0.22, unlit: true, additive: true, doubleSided: true
+      });
+    }
     return engine.addLight({ pos: [x, y - 0.35, z], color, range, flicker });
+  }
+
+  /* Reusable soft contact shadow decal for grounding props & structures */
+  function addShadowBlob(engine, x, z, sx, sz, alpha = 0.72) {
+    return engine.addMesh({
+      geo: 'plane', tex: 'shadowBlob',
+      pos: [x, 0.016, z],
+      scale: [sx, sz, 1],
+      rot: [-Math.PI / 2, 0, 0],
+      alpha, unlit: true
+    });
   }
 
   /* Reusable hiding locker alcove */
@@ -161,14 +178,28 @@
     // Back wall, left wall, ceiling, front wall — glossy Persian geometric metro tiles (tilePersian)
     addBox(engine, colliders, 7.6, 2.6, 0, 0.5, 5.4, 40, { tex: 'tilePersian', uvScale: [10, 2], color: [0.84, 0.90, 0.96], specPower: 46, specStrength: 0.58 }, true);
     addBox(engine, colliders, -9.8, 2.6, 0, 0.5, 5.4, 40, { tex: 'tilePersian', uvScale: [10, 2], color: [0.64, 0.72, 0.80], specPower: 40, specStrength: 0.45 }, true);
-    addBox(engine, colliders, 0, 5.1, 0, 20, 0.4, 40, { tex: 'concrete', uvScale: [8, 12], color: [0.35, 0.38, 0.44] }, false);
+    addBox(engine, colliders, 0, 5.1, 0, 20, 0.4, 40, { tex: 'ceilingGrate', uvScale: [7, 14], color: [0.68, 0.74, 0.84], specStrength: 0.28 }, false);
+    // Floor debris & grime decal patches for lived-in abandoned realism
+    [[-1.2, 4.2, 2.2], [2.0, -2.5, 2.6], [-0.4, -12.0, 2.4], [1.6, 11.4, 2.0]].forEach(([dx, dz, ds]) => {
+      engine.addMesh({
+        geo: 'plane', tex: 'debrisDecal', pos: [dx, 0.015, dz], scale: [ds, ds, 1],
+        rot: [-Math.PI / 2, 0, dx], alpha: 0.85
+      });
+    });
     addBox(engine, colliders, 0, 2.6, 19.5, 20, 5.4, 0.6, { tex: 'tilePersian', uvScale: [6, 2], color: [0.76, 0.82, 0.90], specPower: 44, specStrength: 0.52 }, true);
     addBox(engine, colliders, 0, 2.6, -19.5, 20, 5.4, 0.6, { tex: 'tilePersian', uvScale: [6, 2], color: [0.76, 0.82, 0.90], specPower: 44, specStrength: 0.52 }, true);
 
     // Support pillars with Persian tiled finish & glowing "M Metro" hanging signs (Ref 01)
     for (let pz = -12; pz <= 12; pz += 8) {
       addBox(engine, colliders, 0.9, 2.5, pz, 0.65, 5.0, 0.65, { tex: 'tilePersian', uvScale: [1, 2], color: [0.80, 0.86, 0.92], specPower: 48, specStrength: 0.56 }, true);
+      addShadowBlob(engine, 0.9, pz, 1.55, 1.55, 0.66);
       addCeilingLight(engine, 0.0, 4.75, pz, [0.55, 0.80, 1.0], 13.5, pz === -4 ? 0.82 : 0.0);
+    }
+    // Overhead steel ceiling cross-beams framing station perspective
+    for (let bz = -16; bz <= 16; bz += 8) {
+      addBox(engine, null, 0, 4.84, bz, 17.6, 0.32, 0.42, {
+        tex: 'trainSteel', color: [0.28, 0.32, 0.38], specPower: 38, specStrength: 0.45
+      }, false);
     }
     // Iconic hanging M Metro signs
     addBox(engine, null, -0.5, 3.35, -3.6, 2.6, 0.82, 0.18, {
@@ -213,6 +244,7 @@
       color: [0.16, 0.32, 0.56], specPower: 52, specStrength: 0.65
     });
     engine.addLight({ pos: [2.35, 2.15, 6.45], color: [1.0, 0.82, 0.48], range: 4.8 });
+    addShadowBlob(engine, 2.35, 5.8, 1.15, 0.95, 0.72);
 
     // Iranian yellow platform safety bollards (میله ایمنی زرد-مشکی)
     [-13.5, 1.5, 13.5].forEach((bz) => {
@@ -225,11 +257,13 @@
     [-8, 0, 8].forEach((bz) => {
       addBox(engine, colliders, -1.8, 0.42, bz, 0.85, 0.12, 2.2, { tex: 'trainSteel', color: [0.22, 0.24, 0.28], specPower: 40, specStrength: 0.55 }, true, false);
       addBox(engine, null, -1.8, 0.82, bz, 0.12, 0.72, 2.2, { tex: 'trainSteel', color: [0.22, 0.24, 0.28] }, false);
+      addShadowBlob(engine, -1.8, bz, 1.55, 2.85, 0.70);
     });
     // Green-slate street trash bin beside bench
     addBox(engine, colliders, -1.8, 0.45, -10.0, 0.48, 0.9, 0.48, {
       tex: 'trainSteel', color: [0.18, 0.36, 0.26], specPower: 36, specStrength: 0.42
     }, true, false);
+    addShadowBlob(engine, -1.8, -10.0, 1.0, 1.0, 0.70);
 
     // Warm sodium lamp accent in distance
     engine.addLight({ pos: [4.2, 3.2, -12], color: [1.0, 0.68, 0.30], range: 11, flicker: 0.15 });
@@ -246,6 +280,7 @@
       geo: 'box', tex: 'vendingIR', pos: [3.22, 1.06, 8.6], scale: [1.05, 2.1, 0.42],
       rot: [0, -Math.PI / 2, 0], emissive: [0.12, 0.28, 0.38], specPower: 48, specStrength: 0.65
     });
+    addShadowBlob(engine, 3.15, 8.6, 1.05, 1.6, 0.74);
     colliders.push({ minX: 3.0, maxX: 3.45, minY: 0, maxY: 2.2, minZ: 8.05, maxZ: 9.15, enabled: true, blocksSight: false });
     engine.addLight({ pos: [2.5, 1.5, 8.6], color: [0.32, 0.86, 1.0], range: 4.5 });
 
@@ -269,6 +304,7 @@
 
     // Collectible Access Card Alpha on security desk + guard tea flask prop (فلاسک چای نگهبانی)
     addBox(engine, colliders, 5.5, 0.52, -4.5, 1.4, 1.0, 2.2, { tex: 'trainSteel', color: [0.3, 0.34, 0.4] }, true, false);
+    addShadowBlob(engine, 5.5, -4.5, 2.25, 3.05, 0.72);
     engine.addMesh({ geo: 'cyl', tex: 'white', pos: [5.78, 1.18, -3.72], scale: [0.11, 0.32, 0.11], color: [0.72, 0.14, 0.14], specPower: 64, specStrength: 0.82 });
     engine.addMesh({ geo: 'cyl', tex: 'white', pos: [5.78, 1.36, -3.72], scale: [0.09, 0.06, 0.09], color: [0.85, 0.85, 0.88], specPower: 72, specStrength: 0.9 });
     engine.addMesh({ geo: 'cyl', tex: 'white', pos: [5.52, 1.07, -3.68], scale: [0.065, 0.1, 0.065], color: [0.85, 0.38, 0.12], alpha: 0.85, specPower: 80, specStrength: 0.9 });
@@ -302,6 +338,7 @@
 
     // Hiding locker
     addLocker(interactables, engine, colliders, 'locker_ch2_1', 6.8, -11.5, -Math.PI / 2);
+    addShadowBlob(engine, 6.8, -11.5, 1.45, 1.45, 0.74);
 
     // Blast Door to Chapter 3: Tunnel 13
     addBox(engine, null, 1.8, 3.6, -18.9, 2.8, 0.7, 0.16, { tex: 'tunnelSign', emissive: [0.22, 0.22, 0.22] }, false);
@@ -468,6 +505,15 @@
     addBox(engine, colliders, 0, 2.4, 25.0, 9.5, 5.0, 0.6, { tex: 'blastDoor' }, true);
     addBox(engine, colliders, 0, 2.4, -25.0, 9.5, 5.0, 0.6, { tex: 'concrete' }, true);
 
+    // Arched steel tunnel reinforcement ribs framing Tunnel 13 perspective
+    for (let rz = -20; rz <= 20; rz += 6) {
+      addBox(engine, null, -3.96, 1.9, rz, 0.28, 3.8, 0.32, { tex: 'rustPipe', color: [0.58, 0.54, 0.50], specStrength: 0.5 }, false);
+      addBox(engine, null, 3.96, 1.9, rz, 0.28, 3.8, 0.32, { tex: 'rustPipe', color: [0.58, 0.54, 0.50], specStrength: 0.5 }, false);
+      addBox(engine, null, -2.85, 3.98, rz, 2.4, 0.28, 0.32, { tex: 'trainSteel', rot: [0, 0, -0.44], color: [0.46, 0.44, 0.42] }, false);
+      addBox(engine, null, 2.85, 3.98, rz, 2.4, 0.28, 0.32, { tex: 'trainSteel', rot: [0, 0, 0.44], color: [0.46, 0.44, 0.42] }, false);
+      addBox(engine, null, 0, 4.5, rz, 4.2, 0.28, 0.34, { tex: 'trainSteel', color: [0.44, 0.42, 0.40] }, false);
+    }
+
     // Bold "TUNNEL 13" sign mounted on right wall (Ref 03) + Iranian hazard kerb stripes
     addBox(engine, null, 4.02, 2.25, 11.5, 3.6, 1.05, 0.14, {
       tex: 'tunnelSign', rot: [0, -Math.PI / 2, 0], emissive: [0.22, 0.2, 0.18]
@@ -500,6 +546,7 @@
     [-16, -4, 8, 18].forEach((sz, idx) => {
       const side = idx % 2 === 0 ? 3.1 : -3.1;
       addBox(engine, colliders, side, 1.3, sz, 0.22, 2.6, 0.22, { tex: 'trainSteel', color: [0.2, 0.2, 0.22] }, true, false);
+      addShadowBlob(engine, side, sz, 0.9, 0.9, 0.72);
       engine.addMesh({
         geo: 'sphere', tex: 'white', pos: [side, 2.55, sz + 0.18], scale: [0.32, 0.32, 0.2],
         color: [1, 0.15, 0.1], emissive: [2.8, 0.2, 0.14], unlit: true
@@ -508,14 +555,24 @@
     });
     // Distant cool-blue maintenance light
     engine.addLight({ pos: [0, 3.6, -21], color: [0.35, 0.68, 1.0], range: 14 });
-    // Industrial wall pipes
-    addBox(engine, null, 3.9, 1.0, 0, 0.25, 0.25, 48, { tex: 'trainSteel', color: [0.45, 0.35, 0.28], specStrength: 0.6 }, false);
-    addBox(engine, null, -3.9, 1.15, 0, 0.22, 0.22, 48, { tex: 'trainSteel', color: [0.35, 0.38, 0.42], specStrength: 0.6 }, false);
+    // Industrial corroded iron wall pipes (rustPipe) + floor rubble decals
+    addBox(engine, null, 3.9, 1.0, 0, 0.25, 0.25, 48, { tex: 'rustPipe', uvScale: [1, 14], color: [0.82, 0.76, 0.70], specStrength: 0.55 }, false);
+    addBox(engine, null, -3.9, 1.15, 0, 0.22, 0.22, 48, { tex: 'rustPipe', uvScale: [1, 14], color: [0.74, 0.76, 0.80], specStrength: 0.55 }, false);
+    addBox(engine, null, 0, 4.46, 0, 3.2, 0.14, 48, { tex: 'ceilingGrate', uvScale: [2, 16], color: [0.58, 0.54, 0.52] }, false);
+    [[-1.6, 14.5, 2.4], [1.8, 1.2, 2.2], [-0.5, -8.8, 2.6], [1.4, -18.0, 2.1]].forEach(([dx, dz, ds]) => {
+      engine.addMesh({
+        geo: 'plane', tex: 'debrisDecal', pos: [dx, 0.015, dz], scale: [ds, ds, 1],
+        rot: [-Math.PI / 2, 0, dz * 0.4], alpha: 0.88
+      });
+    });
 
     // Hiding lockers along tunnel sides so player can evade the Entity!
     addLocker(interactables, engine, colliders, 'locker_ch3_1', -3.7, 13.0, Math.PI / 2);
     addLocker(interactables, engine, colliders, 'locker_ch3_2', 3.7, -2.5, -Math.PI / 2);
     addLocker(interactables, engine, colliders, 'locker_ch3_3', -3.7, -14.5, Math.PI / 2);
+    addShadowBlob(engine, -3.7, 13.0, 1.4, 1.4, 0.74);
+    addShadowBlob(engine, 3.7, -2.5, 1.4, 1.4, 0.74);
+    addShadowBlob(engine, -3.7, -14.5, 1.4, 1.4, 0.74);
 
     // Collectible electrical components & note with keypad code 413
     addPickup(interactables, engine, collected, 'pickup_relay_coil', 'relay_coil', 3.3, 0.45, 3.5, 'برداشتن سیم‌پیچ رله', [1.0, 0.62, 0.22]);
@@ -570,7 +627,7 @@
     addBox(engine, colliders, 0, -0.1, 0, 20, 0.2, 26, {
       tex: 'labFloor', uvScale: [8, 10], specPower: 58, specStrength: 0.85, color: [0.85, 0.96, 1.0]
     }, false);
-    addBox(engine, colliders, 0, 4.9, 0, 20, 0.3, 26, { tex: 'labWall', color: [0.4, 0.48, 0.56] }, false);
+    addBox(engine, colliders, 0, 4.9, 0, 20, 0.3, 26, { tex: 'ceilingGrate', uvScale: [6, 8], color: [0.65, 0.78, 0.88], specStrength: 0.3 }, false);
     // Outer walls
     addBox(engine, colliders, -9.8, 2.4, 0, 0.5, 5.0, 26, { tex: 'labWall', uvScale: [8, 2] }, true);
     addBox(engine, colliders, 9.8, 2.4, 0, 0.5, 5.0, 26, { tex: 'labWall', uvScale: [8, 2] }, true);
@@ -586,6 +643,14 @@
     // HERO PROP: Glowing Cyan Glass Cryo Containment Cylinder with humanoid silhouette (Ref 04)
     addBox(engine, colliders, 5.2, 0.32, -2.5, 3.8, 0.65, 3.8, { tex: 'trainSteel', color: [0.32, 0.38, 0.46], specStrength: 0.7 }, true);
     addBox(engine, null, 5.2, 4.25, -2.5, 3.8, 0.55, 3.8, { tex: 'trainSteel', color: [0.32, 0.38, 0.46] }, false);
+    addShadowBlob(engine, 5.2, -2.5, 5.2, 5.2, 0.62);
+    // 4 vertical cryo containment framing stanchions with warning collars
+    [[-1.65, -1.65], [1.65, -1.65], [-1.65, 1.65], [1.65, 1.65]].forEach(([ox, oz]) => {
+      engine.addMesh({
+        geo: 'cyl', tex: 'rustPipe', pos: [5.2 + ox, 2.3, -2.5 + oz], scale: [0.16, 3.55, 0.16],
+        color: [0.62, 0.70, 0.78], specPower: 52, specStrength: 0.72
+      });
+    });
     // Suspended silhouette inside tube
     engine.addMesh({ geo: 'box', tex: 'concrete', pos: [5.2, 2.05, -2.5], scale: [0.48, 0.85, 0.28], color: [0.05, 0.14, 0.2] });
     engine.addMesh({ geo: 'sphere', tex: 'concrete', pos: [5.2, 2.68, -2.5], scale: [0.32, 0.36, 0.32], color: [0.05, 0.14, 0.2] });
@@ -600,6 +665,7 @@
     // Multi-monitor Research Desks (Ref 04)
     [-2.5, 3.0].forEach((dz, di) => {
       addBox(engine, colliders, -3.5, 0.48, dz, 3.6, 0.92, 1.2, { tex: 'trainSteel', color: [0.26, 0.3, 0.35] }, true, false);
+      addShadowBlob(engine, -3.5, dz, 4.4, 2.0, 0.72);
       [-4.6, -3.5, -2.4].forEach((mx, mi) => {
         engine.addMesh({
           geo: 'box', tex: (di === 1 && mi === 2) ? 'monitorWarn' : 'monitorBlue',
@@ -612,11 +678,14 @@
     // Server racks lining left wall
     [-8, -4, 0, 4, 8].forEach((rz) => {
       addBox(engine, colliders, -8.5, 1.35, rz, 1.1, 2.7, 1.6, { tex: 'elecPanel', color: [0.42, 0.52, 0.65] }, true);
+      addShadowBlob(engine, -8.4, rz, 1.8, 2.2, 0.72);
     });
 
     // Hiding Lockers
     addLocker(interactables, engine, colliders, 'locker_ch4_1', 8.8, 7.5, -Math.PI / 2);
     addLocker(interactables, engine, colliders, 'locker_ch4_2', -8.8, -10.5, Math.PI / 2);
+    addShadowBlob(engine, 8.8, 7.5, 1.45, 1.45, 0.74);
+    addShadowBlob(engine, -8.8, -10.5, 1.45, 1.45, 0.74);
 
     // Signal Synchronization Oscilloscope Puzzle Console
     interactables.push({
@@ -682,6 +751,7 @@
 
     // CONTROL ROOM (Ref 07): Bank of glowing blue CRT/LCD diagnostic monitors
     addBox(engine, colliders, 0, 0.5, 8.0, 5.4, 0.95, 1.4, { tex: 'trainSteel', color: [0.24, 0.28, 0.34] }, true, false);
+    addShadowBlob(engine, 0, 8.0, 6.4, 2.3, 0.72);
     [-6.5, -3.5, 3.5, 6.5].forEach((mx) => {
       engine.addMesh({
         geo: 'box', tex: mx > 5 ? 'monitorWarn' : 'monitorBlue',
@@ -716,6 +786,14 @@
 
     // MONOLITH CHAMBER (Ref 08B): Towering jagged obsidian monolith pulsing crimson!
     addBox(engine, colliders, 0, 0.35, -13.5, 5.8, 0.7, 5.8, { tex: 'concrete', color: [0.22, 0.24, 0.3] }, true);
+    addShadowBlob(engine, 0, -13.5, 7.6, 7.6, 0.72);
+    // Flanking angled containment pillars framing the monolith chamber
+    [[-4.4, -15.5, 0.18], [4.4, -15.5, -0.18], [-4.8, -10.8, 0.14], [4.8, -10.8, -0.14]].forEach(([px, pz, tilt]) => {
+      engine.addMesh({
+        geo: 'box', tex: 'monolith', pos: [px, 2.7, pz], scale: [0.85, 5.4, 0.85],
+        rot: [0, 0, tilt], color: [0.34, 0.36, 0.44], specPower: 54, specStrength: 0.75
+      });
+    });
     engine.addMesh({
       geo: 'box', tex: 'monolith', pos: [0, 2.9, -13.5], scale: [2.3, 4.9, 1.6],
       emissive: [0.85, 0.08, 0.12], specPower: 64, specStrength: 0.9,

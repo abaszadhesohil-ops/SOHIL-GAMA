@@ -23,18 +23,45 @@
   let fpsCount = 0;
   let fpsTimer = 0;
   let endCamTime = 0;
+  let introTimeoutId = 0;
 
   // Player state
   const player = {
     x: 0, y: 0, z: 4,
+    vx: 0, vz: 0,
     yaw: 0, pitch: 0,
     vy: 0, grounded: true,
+    eyeH: 1.62,
+    curFov: 66,
     crouch: false, sprinting: false,
     hidden: false, moving: false,
     bobPhase: 0, stepDist: 0,
     surface: 'concrete',
     flashOn: true
   };
+
+  function setLoading(visible, pct, status, tip) {
+    const el = $('screen-loading');
+    if (!el) return;
+    if (pct !== undefined) {
+      const bar = $('loader-bar');
+      if (bar) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    }
+    if (status) {
+      const st = $('loader-status');
+      if (st) st.textContent = status;
+    }
+    if (tip) {
+      const tp = $('loader-tip');
+      if (tp) tp.textContent = tip;
+    }
+    if (visible) {
+      el.classList.remove('hidden', 'fade-out');
+    } else {
+      el.classList.add('fade-out');
+      setTimeout(() => { el.classList.add('hidden'); }, 550);
+    }
+  }
 
   // Input state
   const keys = {};
@@ -83,19 +110,77 @@
     if (engine) engine.setQuality(s.quality);
   }
 
+  // Lightweight drifting dust motes & warm embers for the photorealistic menu backdrop
+  const menuDust = [];
+  let menuCanvasCtx = null;
+
+  function resizeMenuCanvas() {
+    const cv = $('menu-particles');
+    if (!cv) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    cv.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+    cv.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+    menuCanvasCtx = cv.getContext('2d');
+    if (menuDust.length === 0) {
+      for (let i = 0; i < 36; i++) {
+        menuDust.push({
+          x: Math.random(),
+          y: Math.random(),
+          r: 0.8 + Math.random() * 2.1,
+          vx: (Math.random() - 0.5) * 0.012,
+          vy: -0.008 - Math.random() * 0.016,
+          a: 0.18 + Math.random() * 0.52,
+          warm: Math.random() < 0.34,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+  }
+
+  function drawMenuParticles(dt) {
+    if (!menuCanvasCtx) resizeMenuCanvas();
+    const cv = $('menu-particles');
+    if (!cv || !menuCanvasCtx) return;
+    const w = cv.width, h = cv.height;
+    menuCanvasCtx.clearRect(0, 0, w, h);
+    for (let i = 0; i < menuDust.length; i++) {
+      const p = menuDust[i];
+      p.x += p.vx * dt + Math.sin(elapsed * 0.6 + p.phase) * 0.004 * dt;
+      p.y += p.vy * dt;
+      if (p.y < -0.04) { p.y = 1.04; p.x = Math.random(); }
+      if (p.x < -0.04) p.x = 1.04;
+      if (p.x > 1.04) p.x = -0.04;
+      const flicker = 0.55 + 0.45 * Math.sin(elapsed * 1.4 + p.phase);
+      const alpha = p.a * flicker;
+      menuCanvasCtx.fillStyle = p.warm
+        ? `rgba(255, 194, 120, ${alpha.toFixed(3)})`
+        : `rgba(182, 214, 245, ${(alpha * 0.72).toFixed(3)})`;
+      menuCanvasCtx.beginPath();
+      menuCanvasCtx.arc(p.x * w, p.y * h, p.r * (w > 900 ? 1.2 : 1.0), 0, Math.PI * 2);
+      menuCanvasCtx.fill();
+    }
+  }
+
   function refreshMenuUI() {
-    $('btn-continue').disabled = !window.SaveSystem.hasSavedProgress(saveData);
-    $('menu-endings-badge').textContent = `پایان‌های باز شده: ${saveData.endingsUnlocked.length} از ۲`;
+    const hasSave = window.SaveSystem.hasSavedProgress(saveData);
+    const contBtn = $('btn-continue');
+    contBtn.classList.toggle('hidden', !hasSave);
+    contBtn.disabled = !hasSave;
+    const sub = $('continue-sub');
+    if (sub) sub.textContent = hasSave ? `فصل ${saveData.chapter}` : '';
+    $('menu-endings-badge').textContent = `پایان‌ها: ${saveData.endingsUnlocked.length} از ۲`;
   }
 
   function openMenu() {
+    if (introTimeoutId) { clearTimeout(introTimeoutId); introTimeoutId = 0; }
     mode = 'menu';
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
     $('screen-menu').classList.remove('hidden');
     $('fx-hidden').classList.remove('active');
     $('fx-danger').style.opacity = 0;
+    if (engine && engine.setFov) engine.setFov(66);
+    resizeMenuCanvas();
     refreshMenuUI();
-    window.Levels.buildMenuScene(engine);
     sound.setMood('menu');
   }
 
@@ -130,11 +215,16 @@
     player.z = sp.z;
     player.yaw = sp.yaw || 0;
     player.pitch = 0;
+    player.vx = 0;
+    player.vz = 0;
     player.vy = 0;
+    player.eyeH = 1.62;
+    player.curFov = 66;
     player.crouch = false;
     player.hidden = false;
     hiddenInLocker = null;
     $('fx-hidden').classList.remove('active');
+    if (engine && engine.setFov) engine.setFov(66);
 
     // Keep player out of colliders on spawn
     window.Math3D.resolveCircleAABB(player, 0.36, 1.7, level.colliders);
@@ -150,6 +240,7 @@
     window.SaveSystem.save(saveData);
 
     // Chapter Intro transition
+    if (introTimeoutId) { clearTimeout(introTimeoutId); introTimeoutId = 0; }
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
     $('intro-num').textContent = `فصل ۰${num}`;
     $('intro-title').textContent = meta.title;
@@ -158,7 +249,8 @@
     mode = 'intro';
     sound.playAnnouncementChime();
 
-    setTimeout(() => {
+    introTimeoutId = setTimeout(() => {
+      introTimeoutId = 0;
       $('screen-intro').classList.add('hidden');
       $('hud').classList.remove('hidden');
       mode = 'playing';
@@ -167,6 +259,7 @@
   }
 
   function triggerEnding(endingId) {
+    if (introTimeoutId) { clearTimeout(introTimeoutId); introTimeoutId = 0; }
     sound.unlock();
     if (!saveData.endingsUnlocked.includes(endingId)) {
       saveData.endingsUnlocked.push(endingId);
@@ -622,11 +715,36 @@
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-    window.addEventListener('resize', () => { if (engine) engine.resize(); });
+    window.addEventListener('resize', () => {
+      if (engine) engine.resize();
+      if (mode === 'menu') resizeMenuCanvas();
+    });
+
+    // Android background/foreground lifecycle hygiene (prevent stuck input, leaked audio, and dt spikes)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        joy.id = null; joy.dx = 0; joy.dy = 0;
+        joyKnob.style.transform = 'translate(-50%, -50%)';
+        look.id = null;
+        player.sprinting = false;
+        const sprintBtn = $('btn-sprint');
+        if (sprintBtn) sprintBtn.classList.remove('active');
+        Object.keys(keys).forEach((k) => { keys[k] = false; });
+        if (sound && sound.suspend) sound.suspend();
+      } else {
+        lastTime = performance.now();
+        if (sound && sound.resume) sound.resume();
+      }
+    });
 
     // Android native back-button handler
     window.onAndroidBack = () => {
-      if (!$('screen-puzzle').classList.contains('hidden')) { $('screen-puzzle').classList.add('hidden'); mode = 'playing'; return true; }
+      if (!$('screen-puzzle').classList.contains('hidden')) {
+        if (window.Puzzles && window.Puzzles.cancelActive) window.Puzzles.cancelActive();
+        $('screen-puzzle').classList.add('hidden');
+        mode = 'playing';
+        return true;
+      }
       if (!$('screen-inv').classList.contains('hidden')) { $('screen-inv').classList.add('hidden'); mode = 'playing'; return true; }
       if (!$('screen-note').classList.contains('hidden')) { $('screen-note').classList.add('hidden'); mode = 'playing'; return true; }
       if (!$('screen-settings').classList.contains('hidden')) { $('screen-settings').classList.add('hidden'); return true; }
@@ -662,17 +780,9 @@
       if (toastTimer <= 0) $('toast-box').classList.add('hidden');
     }
 
-    // Animated Menu Camera through Abandoned Metro Station
+    // Animated dust motes over photorealistic AAA menu key art (zero blocky cubes, low GPU draw)
     if (mode === 'menu') {
-      const cam = {
-        x: Math.sin(elapsed * 0.18) * 1.4 + 0.6,
-        y: 1.95 + Math.sin(elapsed * 0.32) * 0.12,
-        z: 11.5 - Math.sin(elapsed * 0.11) * 5.0,
-        fx: -0.25,
-        fy: -0.05,
-        fz: -0.96
-      };
-      engine.render(elapsed, dt, cam, { x: cam.x, y: cam.y, z: cam.z, dx: cam.fx, dy: cam.fy, dz: cam.fz, intensity: 0.45, range: 14 });
+      drawMenuParticles(dt);
       return;
     }
 
@@ -709,18 +819,26 @@
 
       const isSprint = (player.sprinting || keys.ShiftLeft) && !player.crouch;
       const speed = player.hidden ? 0 : (player.crouch ? 2.1 : isSprint ? 5.2 : 3.45);
-      player.moving = mlen > 0.12 && !player.hidden;
+      const hasInput = mlen > 0.12 && !player.hidden;
+
+      const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+      const targetVx = hasInput ? (mx * cy + mz * sy) * speed : 0;
+      const targetVz = hasInput ? (-mx * sy + mz * cy) * speed : 0;
+      const accel = hasInput ? Math.min(1, dt * 11.5) : Math.min(1, dt * 14.0);
+      player.vx += (targetVx - player.vx) * accel;
+      player.vz += (targetVz - player.vz) * accel;
+      const curSpd = Math.hypot(player.vx, player.vz);
+      player.moving = curSpd > 0.25 && !player.hidden;
+
+      if (curSpd > 0.04 && !player.hidden) {
+        player.x += player.vx * dt;
+        player.z += player.vz * dt;
+        window.Math3D.resolveCircleAABB(player, 0.36, player.crouch ? 1.15 : 1.72, level.colliders);
+      }
 
       if (player.moving) {
-        const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
-        const vx = (mx * cy + mz * sy) * speed;
-        const vz = (-mx * sy + mz * cy) * speed;
-        player.x += vx * dt;
-        player.z += vz * dt;
-        window.Math3D.resolveCircleAABB(player, 0.36, player.crouch ? 1.15 : 1.72, level.colliders);
-
-        player.bobPhase += dt * (isSprint ? 11.5 : player.crouch ? 5.2 : 8.2);
-        player.stepDist += speed * dt;
+        player.bobPhase += dt * (isSprint ? 11.5 : player.crouch ? 5.2 : 8.2) * Math.min(1.15, curSpd / Math.max(0.5, speed));
+        player.stepDist += curSpd * dt;
         const stepThreshold = isSprint ? 1.55 : player.crouch ? 1.9 : 1.75;
         if (player.stepDist >= stepThreshold) {
           player.stepDist = 0;
@@ -741,11 +859,13 @@
       }
 
       // Enemy AI Update + Ambient Environmental Audio Events
+      let chaseBoost = 0;
       if (enemy && enemy.active) {
         const ai = enemy.update(dt, player, level.colliders, sound);
         sound.updateProximity(dt, ai.distance, ai.state === 'CHASE');
         const dangerAlpha = ai.distance < 12 ? Math.min(0.85, (1 - ai.distance / 12) * (ai.state === 'CHASE' ? 1.0 : 0.55)) : 0;
         $('fx-danger').style.opacity = dangerAlpha.toFixed(2);
+        if (ai.state === 'CHASE' && ai.distance < 11) chaseBoost = 3.2;
         if (ai.caught) {
           mode = 'fail';
           $('hud').classList.add('hidden');
@@ -758,6 +878,11 @@
         $('fx-danger').style.opacity = 0;
       }
 
+      // Smooth dynamic FOV punch for sprint / horror chase
+      const targetFov = (isSprint && player.moving ? 71 : player.crouch ? 64 : 66) + chaseBoost;
+      player.curFov += (targetFov - player.curFov) * Math.min(1, dt * 6.5);
+      if (engine && engine.setFov) engine.setFov(player.curFov);
+
       // Interaction ray/proximity prompt
       activePrompt = findBestPrompt();
       if (activePrompt) {
@@ -768,8 +893,10 @@
       }
     }
 
-    // Compute camera & flashlight vector
-    const eyeH = (player.crouch ? 1.05 : 1.62) + (player.moving ? Math.sin(player.bobPhase) * 0.045 : Math.sin(elapsed * 1.4) * 0.01);
+    // Smooth camera crouch transition & natural breathing/head-bob
+    const targetEye = player.crouch ? 1.04 : 1.62;
+    player.eyeH += (targetEye - player.eyeH) * Math.min(1, dt * 9.5);
+    const eyeH = player.eyeH + (player.moving ? Math.sin(player.bobPhase) * 0.042 : Math.sin(elapsed * 1.4) * 0.01);
     const cp = Math.cos(player.pitch);
     const fx = -Math.sin(player.yaw) * cp;
     const fy = Math.sin(player.pitch);
@@ -786,29 +913,46 @@
     });
   }
 
-  /* Boot */
+  /* Boot with Smooth Progressive Preloader */
   window.addEventListener('DOMContentLoaded', () => {
+    setLoading(true, 18, 'در حال بارگذاری اطلاعات ذخیره…');
     saveData = window.SaveSystem.load();
     sound = new window.SoundEngine();
-    try {
-      // Pick optimal default preset if first run on Android
-      if (saveData.updatedAt === 0 && window.AndroidBridge && window.AndroidBridge.getPlatformInfo) {
-        try {
-          const info = JSON.parse(window.AndroidBridge.getPlatformInfo());
-          if (info.ramGb && info.ramGb <= 3.5) saveData.settings.quality = 'MEDIUM';
-          else if (info.ramGb && info.ramGb >= 6) saveData.settings.quality = 'HIGH';
-        } catch (_) {}
-      }
-      engine = new window.WebGLEngine($('game-canvas'), saveData.settings.quality);
-    } catch (err) {
-      document.body.innerHTML = `<div style="padding:40px;color:#ff8080;font-family:monospace">WebGL Init Error: ${err.message}</div>`;
-      return;
+
+    // Smart first-run quality tier selection (MEDIUM default for ~4 GB RAM devices)
+    if (saveData.updatedAt === 0 && window.AndroidBridge && window.AndroidBridge.getPlatformInfo) {
+      try {
+        const info = JSON.parse(window.AndroidBridge.getPlatformInfo());
+        if (info.ramGb && info.ramGb <= 2.5) saveData.settings.quality = 'LOW';
+        else if (info.ramGb && info.ramGb <= 5.9) saveData.settings.quality = 'MEDIUM';
+        else if (info.ramGb && info.ramGb >= 6) saveData.settings.quality = 'HIGH';
+      } catch (_) {}
     }
 
-    syncSettingsUI();
-    bindControls();
-    openMenu();
-    lastTime = performance.now();
-    requestAnimationFrame(frame);
+    setTimeout(() => {
+      setLoading(true, 48, 'در حال آماده‌سازی محیط…');
+      try {
+        engine = new window.WebGLEngine($('game-canvas'), saveData.settings.quality);
+      } catch (err) {
+        setLoading(true, 100, `خطا در راه‌اندازی: ${err.message}`);
+        return;
+      }
+
+      setTimeout(() => {
+        setLoading(true, 82, 'در حال تنظیم صدا و صحنه…');
+        syncSettingsUI();
+        bindControls();
+        const beamBtn = $('btn-beam');
+        if (beamBtn) beamBtn.textContent = flashLevel === 1 ? 'کم' : flashLevel === 2 ? 'متوسط' : 'قوی';
+        openMenu();
+        lastTime = performance.now();
+        requestAnimationFrame(frame);
+
+        setTimeout(() => {
+          setLoading(true, 100, 'خوش آمدید');
+          setTimeout(() => setLoading(false), 320);
+        }, 200);
+      }, 140);
+    }, 100);
   });
 })();
