@@ -38,7 +38,7 @@ jobs:
             curl -fL --retry 3 --connect-timeout 20 "$MONSTER_GLB_URL" -o app/src/main/assets/game/models/horror_monster.glb
           fi
           if [ ! -s app/src/main/assets/game/vendor/three.min.js ]; then
-            curl -fL --retry 3 --connect-timeout 20 https://cdnjs.cloudflare.com/ajax/libs/three.js/0.128.0/three.min.js -o app/src/main/assets/game/vendor/three.min.js
+            curl -fL --retry 3 --connect-timeout 20 https://unpkg.com/three@0.128.0/build/three.min.js -o app/src/main/assets/game/vendor/three.min.js
           fi
           if [ ! -s app/src/main/assets/game/vendor/GLTFLoader.js ]; then
             curl -fL --retry 3 --connect-timeout 20 https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js -o app/src/main/assets/game/vendor/GLTFLoader.js
