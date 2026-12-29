@@ -174,7 +174,7 @@
     if (enemy.shadowBlob) enemy.shadowBlob.visible = false;
   }
 
-  function animateSkeleton(enemy, time, distance) {
+  function animateSkeleton(enemy, time) {
     const moving = (enemy.curSpeed || 0) > 0.28;
     const chasing = enemy.state === 'CHASE';
     const gait = moving ? Math.min(1, (enemy.curSpeed || 0) / (chasing ? 3.6 : 2.8)) : 0;
@@ -191,11 +191,11 @@
     addRotation('Shoulder.L_033', 'z', Math.sin(time * 1.7) * 0.035);
     addRotation('Shoulder.R_048', 'z', -Math.sin(time * 1.7) * 0.04);
 
-    const attack = chasing && distance < 3.4 ? 1 : 0;
-    addRotation('Arm_049', 'z', attack * (0.25 + Math.sin(time * 13.5) * 0.48));
-    addRotation('Bicep_034', 'z', -attack * (0.18 + Math.max(0, Math.sin(time * 13.5)) * 0.32));
-    addRotation('Spine.003_030', 'x', Math.sin(time * 1.8) * 0.025 - attack * 0.10);
-    addRotation('Spine_027', 'z', Math.sin(time * 1.45) * 0.022 + attack * Math.sin(time * 13.5) * 0.07);
+    const alertPose = chasing ? 1 : 0;
+    addRotation('Arm_049', 'z', alertPose * (0.08 + Math.sin(time * 2.4) * 0.06));
+    addRotation('Bicep_034', 'z', -alertPose * 0.07);
+    addRotation('Spine.003_030', 'x', Math.sin(time * 1.8) * 0.025 - alertPose * 0.035);
+    addRotation('Spine_027', 'z', Math.sin(time * 1.45) * 0.022);
     setBonePosition('Hips_01', 'y', Math.abs(Math.sin(phase)) * 0.045 * gait + Math.sin(time * 1.55) * 0.012);
   }
 
@@ -240,7 +240,7 @@
     shadow.position.x = enemy.pos.x;
     shadow.position.z = enemy.pos.z;
     redCore.position.set(enemy.pos.x, (enemy.pos.y || 0) + 1.52, enemy.pos.z);
-    animateSkeleton(enemy, time, distance);
+    animateSkeleton(enemy, time);
 
     renderer.render(scene, camera);
   }
