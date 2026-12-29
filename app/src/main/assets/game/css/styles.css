@@ -48,6 +48,16 @@ html, body {
   display: block;
 }
 
+#monster-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 1;
+  pointer-events: none;
+}
+
 /* FX Overlays */
 #fx-vignette {
   position: fixed;
