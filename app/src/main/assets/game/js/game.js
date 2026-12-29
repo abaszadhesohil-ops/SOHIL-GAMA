@@ -677,6 +677,7 @@
     window.Math3D.resolveCircleAABB(player, 0.36, 1.7, level.colliders);
 
     enemy = new window.MysteriousEntity(engine, level.enemyConfig);
+    if (window.Chapter3Visuals) window.Chapter3Visuals.spawn(engine, level, enemy, num);
     monsterZoneSpoke = false;
     monsterStageEndSpoke = false;
     monsterVoiceCooldown = elapsed + 3.2;
@@ -685,9 +686,9 @@
     if ($('monster-sub-box')) $('monster-sub-box').classList.add('hidden');
     enemy.onEvent = (ev, d) => {
       if (mode !== 'playing') return;
-      if (ev === 'first_sight') triggerMonsterDialogue('first_sight', d, true);
+      if (ev === 'first_sight') { if (num === 3 && window.Chapter3Visuals) window.Chapter3Visuals.speakRobert('آراد... توقف کن. این سکو منطقهٔ قرنطینه است.'); triggerMonsterDialogue('first_sight', d, true); }
       else if (ev === 'spot') triggerMonsterDialogue('spot', d, false);
-      else if (ev === 'chase') triggerMonsterDialogue('chase', d, false);
+      else if (ev === 'chase') { if (num === 3 && window.Chapter3Visuals) window.Chapter3Visuals.speakRobert('هشدار. هدف شناسایی شد. فرار بی‌فایده است.'); triggerMonsterDialogue('chase', d, false); }
       else if (ev === 'lost') triggerMonsterDialogue('lost', d, false);
     };
     sound.setMood(meta.mood);
