@@ -164,7 +164,16 @@
         shinGuardL:  add(Object.assign({ geo: 'box', scale: [0.17, 0.42, 0.18] }, rustMat)),
         shinGuardR:  add(Object.assign({ geo: 'box', scale: [0.18, 0.44, 0.19] }, rustMat)),
         footL:       add(Object.assign({ geo: 'box', scale: [0.22, 0.12, 0.38] }, darkSteel)),
-        footR:       add(Object.assign({ geo: 'box', scale: [0.22, 0.12, 0.38] }, darkSteel))
+        footR:       add(Object.assign({ geo: 'box', scale: [0.22, 0.12, 0.38] }, darkSteel)),
+        // Additional robot-sentinel silhouette: chest plate, glowing reactor, shoulder guards and back spine.
+        chestArmor:  add(Object.assign({ geo: 'box', scale: [0.54, 0.46, 0.12] }, { tex: 'trainSteel', color: [0.20, 0.25, 0.31], roughness: 0.34, metallic: 0.88, specPower: 70, specStrength: 0.9 })),
+        reactorCore: add({ geo: 'sphere', tex: 'white', scale: [0.17, 0.17, 0.075], color: [0.96, 0.16, 0.08], emissive: [2.8, 0.16, 0.06], unlit: true }),
+        reactorRing: add(Object.assign({ geo: 'cyl', scale: [0.28, 0.045, 0.28] }, brassMat)),
+        shoulderGuardL: add(Object.assign({ geo: 'box', scale: [0.34, 0.25, 0.36] }, darkSteel)),
+        shoulderGuardR: add(Object.assign({ geo: 'box', scale: [0.38, 0.29, 0.38] }, rustMat)),
+        backSpine:   add(Object.assign({ geo: 'box', scale: [0.22, 0.76, 0.16] }, darkSteel)),
+        antenna:     add(Object.assign({ geo: 'cyl', scale: [0.035, 0.34, 0.035] }, brassMat)),
+        visorBar:    add({ geo: 'box', tex: 'white', scale: [0.34, 0.055, 0.035], color: [1.0, 0.12, 0.08], emissive: [2.2, 0.08, 0.04], unlit: true })
       };
 
       this.auraLight = e.addLight({
@@ -223,6 +232,16 @@
       setP(P.hoopMid, 0, 1.44 + bob + breathe, 0.08 + lunge * 0.1, hunch, twist, 0);
       setP(P.hoopTop, 0, 1.74 + bob + breathe, 0.14 + lunge * 0.12, hunch, twist, 0);
       setP(P.hatchPlate, 0, 1.46 + bob + breathe, 0.34 + lunge * 0.12, hunch, twist, 0);
+      setP(P.chestArmor, 0, 1.43 + bob + breathe, 0.405 + lunge * 0.12, hunch * 0.94, twist, 0);
+      setP(P.reactorRing, 0, 1.47 + bob + breathe, 0.49 + lunge * 0.12, Math.PI / 2 + hunch, twist, 0);
+      const reactorPulse = isChase ? 3.4 + Math.sin(this.animTime * 15) * 0.9 : 2.0 + Math.sin(this.animTime * 2.8) * 0.35;
+      P.reactorCore.emissive[0] = reactorPulse;
+      setP(P.reactorCore, 0, 1.47 + bob + breathe, 0.505 + lunge * 0.12, hunch, twist, 0);
+      setP(P.shoulderGuardL, -0.47, 1.73 + bob + breathe, 0.12, hunch * 0.45, twist, 0.16);
+      setP(P.shoulderGuardR, 0.49, 1.74 + bob + breathe, 0.14, hunch * 0.5, twist, -0.18);
+      setP(P.backSpine, 0, 1.49 + bob + breathe, -0.34, hunch, twist, 0);
+      setP(P.antenna, 0.32, 2.20 + bob, -0.16, -0.18, twist, 0.12);
+      setP(P.visorBar, 0, headY + 0.09, headZ + 0.205, 0, twitch, 0);
       const glowPulse = isChase ? (3.5 + Math.sin(this.animTime * 18) * 1.0) : (1.8 + Math.sin(this.animTime * 3.0) * 0.5);
       P.coreCrack.emissive[0] = glowPulse;
       setP(P.coreCrack, 0.02, 1.46 + bob + breathe, 0.375 + lunge * 0.12, hunch, twist, 0.12);
