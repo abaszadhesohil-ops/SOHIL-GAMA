@@ -1108,6 +1108,8 @@
     lastTime = now;
     elapsed += dt;
 
+    if (mode !== 'playing' && window.MonsterGLB) window.MonsterGLB.hide();
+
     // FPS monitor
     fpsCount++;
     fpsTimer += dt;
@@ -1275,12 +1277,14 @@
     const cam = { x: player.x, y: player.y + eyeH, z: player.z, fx, fy, fz };
     const lowFlicker = (saveData.battery < 18 && Math.sin(elapsed * 29) > 0.7) ? 0.25 : 1.0;
     const beamPow = flashLevel === 3 ? 1.55 : flashLevel === 2 ? 1.15 : 0.75;
+    if (window.MonsterGLB) window.MonsterGLB.prepare(enemy);
     engine.render(elapsed, dt, cam, {
       x: cam.x, y: cam.y - 0.1, z: cam.z,
       dx: fx, dy: fy, dz: fz,
       intensity: (flashOn && !player.hidden) ? beamPow * lowFlicker : 0,
       range: 17.5
     });
+    if (window.MonsterGLB) window.MonsterGLB.render(cam, enemy, dt, elapsed, player, level.colliders, engine);
   }
 
   /* Boot with Smooth Progressive Preloader */
@@ -1303,6 +1307,7 @@
       setLoading(true, 48, 'در حال آماده‌سازی محیط…');
       try {
         engine = new window.WebGLEngine($('game-canvas'), saveData.settings.quality);
+        if (window.MonsterGLB) window.MonsterGLB.init();
       } catch (err) {
         setLoading(true, 100, `خطا در راه‌اندازی: ${err.message}`);
         return;
