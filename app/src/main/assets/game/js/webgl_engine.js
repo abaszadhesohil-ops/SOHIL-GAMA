@@ -633,6 +633,11 @@
       this._fastFrameTime = 0;
       this._adaptiveCooldown = 1.5;
       if (tierChanged && !this.contextLost) this._initShadowResources();
+      if (tierChanged && this.particles && !this.contextLost) {
+        const particleBounds = this.particles.bounds;
+        const particleBaseCount = this.particles.baseCount || 112;
+        this.setParticles(particleBounds, particleBaseCount);
+      }
       if (texTierChanged && !this.contextLost) {
         if (global.Textures.disposeMaterialLibrary && this.matLib) {
           global.Textures.disposeMaterialLibrary(this.gl, this.matLib);
@@ -987,7 +992,7 @@
           minY: cam.y - 2.5, maxY: cam.y + 3.5,
           minZ: cam.z - 13, maxZ: cam.z + 13,
           color: [0.58, 0.69, 0.82], size: this.quality === 'LOW' ? 1.7 : 2.2
-        }, this.quality === 'LOW' ? 28 : this.quality === 'MEDIUM' ? 72 : 112);
+        }, 112); // setParticles applies the selected tier's particle multiplier
       }
 
       // Floating atmospheric dust / embers
