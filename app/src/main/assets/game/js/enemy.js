@@ -63,8 +63,12 @@
       this.lastKnown = null;
       this.alertedOnce = false;
       this.hasSeenPlayerOnce = false;
-      this.patrolSpeed = config.patrolSpeed || 1.9;
-      this.chaseSpeed = config.chaseSpeed || 3.55;
+      this.patrolSpeed = Number.isFinite(config.patrolSpeed) ? config.patrolSpeed : 1.9;
+      this.chaseSpeed = Number.isFinite(config.chaseSpeed) ? config.chaseSpeed : 3.55;
+      this.investigateSpeed = Number.isFinite(config.investigateSpeed) ? config.investigateSpeed : 2.6;
+      this.sightRange = Number.isFinite(config.sightRange) ? config.sightRange : 15.5;
+      this.hearingRange = Number.isFinite(config.hearingRange) ? config.hearingRange : 14.0;
+      this.catchDist = Number.isFinite(config.catchDist) ? config.catchDist : 1.18;
       this._buildModel();
     }
 
