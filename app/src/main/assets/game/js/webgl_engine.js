@@ -142,7 +142,8 @@
       vec3 hemiLight = mix(ambGnd, ambSky, hemi);
       // A restrained cool bounce keeps dark corners readable without flattening contrast.
       hemiLight += vec3(0.012, 0.018, 0.028) * (1.0 - hemi) * (1.0 - contactAO);
-      vec3 totalLight = baseColor * kD * hemiLight * wallAO;
+      float materialAO = mix(1.0, ormSample.r, uHasOrm);
+      vec3 totalLight = baseColor * kD * hemiLight * wallAO * materialAO;
       vec3 specAccum = vec3(0.0);
 
       // Real Instant/Polaroid Camera Flash burst illuminating the full 3D scene
