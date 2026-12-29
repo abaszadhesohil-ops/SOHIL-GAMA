@@ -980,18 +980,33 @@
         gl.disable(gl.BLEND);
       }
 
+      // Ambient dust motes are enabled by default; LOW keeps a very small pool.
+      if (!this.particles) {
+        this.setParticles({
+          minX: cam.x - 8, maxX: cam.x + 8,
+          minY: cam.y - 2.5, maxY: cam.y + 3.5,
+          minZ: cam.z - 13, maxZ: cam.z + 13,
+          color: [0.58, 0.69, 0.82], size: this.quality === 'LOW' ? 1.7 : 2.2
+        }, this.quality === 'LOW' ? 28 : this.quality === 'MEDIUM' ? 72 : 112);
+      }
+
       // Floating atmospheric dust / embers
       if (this.particles) {
         const pt = this.particles;
         const b = pt.bounds;
+        b.minX = cam.x - 8; b.maxX = cam.x + 8;
+        b.minY = cam.y - 2.5; b.maxY = cam.y + 3.5;
+        b.minZ = cam.z - 13; b.maxZ = cam.z + 13;
         for (let i = 0; i < pt.count; i++) {
           const k = i * 3;
           pt.positions[k + 1] += pt.speeds[i] * dt;
           pt.positions[k] += (Math.sin(time * 0.7 + i * 0.37) * 0.055 + Math.sin(time * 0.19 + i) * 0.018) * dt;
           pt.positions[k + 2] += Math.cos(time * 0.43 + i * 0.61) * 0.022 * dt;
-          if (pt.positions[k + 1] > b.maxY) {
-            pt.positions[k + 1] = b.minY;
+          if (pt.positions[k + 1] > b.maxY ||
+              pt.positions[k] < b.minX || pt.positions[k] > b.maxX ||
+              pt.positions[k + 2] < b.minZ || pt.positions[k + 2] > b.maxZ) {
             pt.positions[k] = b.minX + Math.random() * (b.maxX - b.minX);
+            pt.positions[k + 1] = b.minY + Math.random() * (b.maxY - b.minY);
             pt.positions[k + 2] = b.minZ + Math.random() * (b.maxZ - b.minZ);
           }
         }
