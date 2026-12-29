@@ -323,13 +323,13 @@
     engine.addLight({ pos: [6.4, 2.25, -1.2], color: [0.55, 0.78, 1.0], range: 5.5 });
     engine.addMesh({ geo: 'box', tex: 'posterIR', pos: [7.27, 1.88, -9.2], scale: [1.18, 2.15, 0.08], rot: [0, -Math.PI / 2, 0] });
 
-    // Iranian Sadagheh Box
-    addBox(engine, colliders, 2.35, 0.34, 5.8, 0.26, 0.68, 0.26, { tex: 'trainSteel', color: [0.26, 0.30, 0.36] }, true, false);
-    addBox(engine, null, 2.35, 0.03, 5.8, 0.48, 0.06, 0.48, { tex: 'trainSteel', color: [0.2, 0.22, 0.26] }, false);
-    engine.addMesh({ geo: 'box', tex: 'sadagheh', pos: [2.35, 1.18, 5.8], scale: [0.56, 1.0, 0.34], emissive: [0.06, 0.14, 0.28] });
-    engine.addMesh({ geo: 'box', tex: 'trainSteel', pos: [2.35, 1.71, 5.8], scale: [0.62, 0.06, 0.40], color: [0.16, 0.32, 0.56] });
+    // Authentic Octagonal Iranian Sadagheh Box (صندوق صدقه کمیته امداد)
+    global.Props3D.addSadaghehBox(engine, colliders, 2.35, 5.8, Math.PI);
     engine.addLight({ pos: [2.35, 2.15, 6.45], color: [1.0, 0.82, 0.48], range: 4.8 });
-    addShadowBlob(engine, 2.35, 5.8, 1.15, 0.95, 0.72);
+    // Overhead industrial cable conduits running along metro station ceiling
+    engine.addMesh({ geo: 'cyl', tex: 'rustPipe', pos: [-3.1, 4.58, 0], scale: [0.14, 38.0, 0.14], rot: [Math.PI / 2, 0, 0], color: [0.42, 0.36, 0.32] });
+    engine.addMesh({ geo: 'cyl', tex: 'trainSteel', pos: [3.2, 4.62, 0], scale: [0.10, 38.0, 0.10], rot: [Math.PI / 2, 0, 0], color: [0.32, 0.36, 0.42] });
+    engine.addMesh({ geo: 'cyl', tex: 'rustPipe', pos: [7.2, 3.85, 0], scale: [0.12, 38.0, 0.12], rot: [Math.PI / 2, 0, 0], color: [0.38, 0.32, 0.28] });
 
     [-13.5, 1.5, 13.5].forEach((bz) => {
       addBox(engine, colliders, -3.55, 0.42, bz, 0.18, 0.84, 0.18, { tex: 'kerbIR', uvScale: [1, 2] }, true, false);
@@ -391,6 +391,12 @@
       id: 'vending_ch3', type: 'note', label: 'بررسی دستگاه شارژ کارت بلیت', x: 2.8, y: 1.1, z: 8.6, radius: 2.4,
       title: 'دستگاه شارژ کارت بلیت مترو',
       body: 'صفحه‌نمایش چشمک می‌زند:\n«خطا در ارتباط با شبکه متروی تهران\nآخرین تراکنش: کارت آراد — ایستگاه صفر — ۰۳:۱۷ بامداد\nهشدار: سوژه ۰۹ خارج از محفظه مهار است.»'
+    });
+    engine.addMesh({ geo: 'box', tex: 'notePaper', pos: [-1.8, 0.50, -8.0], scale: [0.26, 0.02, 0.34], rot: [0, 0.25, 0], color: [0.95, 0.9, 0.78] });
+    interactables.push({
+      id: 'note_ch3_shift', type: 'note', label: 'خواندن گزارش شیفت شب', x: -1.8, y: 0.7, z: -8.0, radius: 2.4,
+      title: 'گزارش شیفت نگهبانی — ۰۲:۵۵',
+      body: '«صدای کشیده‌شدن یک بشکه سنگین روی ریل غربی قطع نمی‌شود. وقتی برق سکو می‌پرد، این موجود تنها به صدا و نور مستقیم واکنش نشان می‌دهد. برای فرار از جلوی چشمش در کمدهای انتهای سالن پنهان شوید.»'
     });
 
     // Exit door to Chapter 4: Abandoned Building & Research Annex
@@ -608,11 +614,20 @@
     P.addUrbanTree(engine, colliders, 10.8, -16.5, 0.95);
     P.addUrbanTree(engine, colliders, -9.8, 15.5, 1.1);
 
-    // Iranian Street Sadagheh Charity Box
-    addBox(engine, colliders, 8.2, 0.34, 2.2, 0.26, 0.68, 0.26, { tex: 'trainSteel', color: [0.26, 0.30, 0.36] }, true, false);
-    engine.addMesh({ geo: 'box', tex: 'sadagheh', pos: [8.2, 1.18, 2.2], scale: [0.56, 1.0, 0.34], emissive: [0.06, 0.14, 0.28] });
-    addShadowBlob(engine, 8.2, 2.2, 1.1, 0.9, 0.72);
+    // Authentic Octagonal Iranian Street Sadagheh Charity Box
+    P.addSadaghehBox(engine, colliders, 8.2, 2.2, -Math.PI * 0.5);
+    engine.addLight({ pos: [7.6, 2.1, 2.2], color: [1.0, 0.80, 0.44], range: 4.5 });
     interactables.push({ id: 'sadagheh_ch2', type: 'coinbox', label: 'انداختن سکه در صندوق صدقه', x: 8.2, y: 1.18, z: 2.2, radius: 2.6 });
+    // Street puddles/wear decals & extra convenience store lore receipt
+    [[-1.8, 17.5, 2.8], [1.4, 2.5, 3.2], [-2.5, -13.0, 3.0]].forEach(([dx, dz, ds]) => {
+      engine.addMesh({ geo: 'plane', tex: 'debrisDecal', pos: [dx, 0.015, dz], scale: [ds, ds, 1], rot: [-Math.PI / 2, 0, dx * 0.5], alpha: 0.72 });
+    });
+    engine.addMesh({ geo: 'box', tex: 'notePaper', pos: [-10.5, 1.04, -0.9], scale: [0.24, 0.02, 0.30], rot: [0, -0.18, 0], color: [0.95, 0.9, 0.78] });
+    interactables.push({
+      id: 'note_ch2_receipt', type: 'note', label: 'خواندن رسید شیفت شب سپهر', x: -10.5, y: 1.05, z: -0.9, radius: 2.3,
+      title: 'رسید صندوق — ساعت ۰۳:۱۵',
+      body: '«تمام چراغ‌های خیابان چشمک زدند و رادیوی مغازه روی فرکانس نامشخصی رفت. مردی با لباس نگهبانی گفت درِ متروی ایستگاه صفر نباید تا صبح باز شود.»'
+    });
 
     // NPC: Reza the street mechanic standing beside stalled sedan
     addNPC(interactables, engine, 'reza_ch2', 5.2, 10.6, -Math.PI * 0.65, { coat: [0.24, 0.34, 0.24], hatColor: [0.18, 0.22, 0.20], accent: [0.85, 0.56, 0.24] });
@@ -764,12 +779,17 @@
     addBox(engine, colliders, 0, 2.4, 13.8, 20, 5.0, 0.5, { tex: 'tunnelWall', uvScale: [6, 2] }, true);
     addBox(engine, colliders, 0, 2.4, -13.8, 20, 5.0, 0.5, { tex: 'labWall', uvScale: [6, 2] }, true);
 
-    // Overhead arched tunnel steel ribs at entry
+    // Overhead arched tunnel steel ribs & pressurized containment conduits
     for (let rz = 4; rz <= 12; rz += 4) {
       addBox(engine, null, -9.2, 2.4, rz, 0.32, 4.8, 0.32, { tex: 'rustPipe' }, false);
       addBox(engine, null, 9.2, 2.4, rz, 0.32, 4.8, 0.32, { tex: 'rustPipe' }, false);
       addBox(engine, null, 0, 4.65, rz, 18.8, 0.28, 0.32, { tex: 'trainSteel' }, false);
     }
+    engine.addMesh({ geo: 'cyl', tex: 'rustPipe', pos: [-5.6, 4.32, 0], scale: [0.16, 26.5, 0.16], rot: [Math.PI / 2, 0, 0], color: [0.46, 0.36, 0.30] });
+    engine.addMesh({ geo: 'cyl', tex: 'trainSteel', pos: [5.6, 4.32, 0], scale: [0.14, 26.5, 0.14], rot: [Math.PI / 2, 0, 0], color: [0.34, 0.42, 0.50] });
+    [[-3.0, 6.2, 2.4], [2.8, -6.5, 2.8], [0.2, 1.4, 2.2]].forEach(([dx, dz, ds]) => {
+      engine.addMesh({ geo: 'plane', tex: 'debrisDecal', pos: [dx, 0.014, dz], scale: [ds, ds, 1], rot: [-Math.PI / 2, 0, dz * 0.4], alpha: 0.78 });
+    });
 
     [-7, 0, 7].forEach((lz) => {
       addCeilingLight(engine, -3.5, 4.55, lz, [0.48, 0.85, 1.0], 13, 0);
@@ -812,6 +832,12 @@
     addPickup(interactables, engine, collected, 'pickup_ch5_battery', 'battery', 2.2, 0.18, 8.2, 'برداشتن باتری لیتیومی', [0.35, 1.0, 0.55]);
     addPickup(interactables, engine, collected, 'pickup_ch5_medkit', 'medkit', -1.8, 0.18, 8.2, 'برداشتن جعبه کمک‌های اولیه', [1.0, 0.3, 0.3]);
     addTape(interactables, engine, save, 'tape_ch5', -2.6, 1.0, 3.3);
+    engine.addMesh({ geo: 'box', tex: 'notePaper', pos: [-3.5, 0.96, 3.6], scale: [0.24, 0.02, 0.30], rot: [0, 0.12, 0], color: [0.95, 0.9, 0.78] });
+    interactables.push({
+      id: 'note_ch5_subject09', type: 'note', label: 'خواندن گزارش کالبدشکافی سوژه ۰۹', x: -3.5, y: 1.02, z: 3.6, radius: 2.3,
+      title: 'گزارش اضطراری آزمایشگاه — کد ۰۹',
+      body: '«صدایی که از مخزن فلزی می‌آید، تقلید از موج رادیویی مسافران گم‌شده است. او فقط شکار نمی‌کند؛ خاطره‌های ایستگاه صفر را به خاطر می‌آورد.»'
+    });
     const anomalies = addAnomalies(engine, 5, save);
 
     addDoor(interactables, engine, colliders, unlocked, {

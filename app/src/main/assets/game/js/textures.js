@@ -766,69 +766,233 @@
       t.white = uploadTexture(gl, c, true, aniso, maxAniso);
     }
 
-    // 21. IRANIAN ICONIC BLUE CHARITY BOX — صندوق صدقه (512x1024 POT)
+    // 21. IRANIAN ICONIC OCTAGONAL CHARITY BOX — صندوق صدقه کمیته امداد (512x1024 POT)
     {
       const c = makeCanvas(512, 1024), x = c.getContext('2d');
+      // Deep glossy navy-blue enamel steel background
       const bg = x.createLinearGradient(0, 0, 512, 1024);
-      bg.addColorStop(0, '#1056b5');
-      bg.addColorStop(0.5, '#0b3f8c');
-      bg.addColorStop(1, '#072a61');
+      bg.addColorStop(0, '#0f4c92');
+      bg.addColorStop(0.45, '#0b3870');
+      bg.addColorStop(1, '#062045');
       x.fillStyle = bg;
       x.fillRect(0, 0, 512, 1024);
-      // Side bevel highlights
-      x.fillStyle = 'rgba(130,195,255,0.18)';
-      x.fillRect(0, 0, 26, 1024);
-      x.fillStyle = 'rgba(0,0,0,0.34)';
-      x.fillRect(486, 0, 26, 1024);
-      // Ornate Iranian golden-white double frame
-      x.strokeStyle = '#f2c357';
-      x.lineWidth = 14;
-      x.strokeRect(36, 44, 440, 936);
-      x.strokeStyle = 'rgba(255,255,255,0.82)';
-      x.lineWidth = 4;
-      x.strokeRect(56, 64, 400, 896);
-      // Coin slot recessed plate near top
-      x.fillStyle = '#cfd8e3';
-      x.fillRect(118, 128, 276, 56);
-      x.fillStyle = '#090e14';
-      x.fillRect(160, 148, 192, 16);
-      drawRivets(x, [[132,156],[380,156]], 6, '#ffffff', '#1d2633');
-      // Subtle stylized crescent/leaf emblem
-      x.strokeStyle = '#ffd56a';
-      x.lineWidth = 8;
-      x.beginPath(); x.arc(256, 300, 58, 0.25 * Math.PI, 1.75 * Math.PI); x.stroke();
-      x.fillStyle = '#ffd56a';
-      x.beginPath(); x.arc(256, 294, 16, 0, Math.PI * 2); x.fill();
-      // Main crisp Persian lettering
-      x.fillStyle = '#ffffff';
+
+      // Subtle glossy highlight band across upper front panel
+      const sheen = x.createLinearGradient(0, 0, 512, 520);
+      sheen.addColorStop(0, 'rgba(160,215,255,0.20)');
+      sheen.addColorStop(0.5, 'rgba(160,215,255,0.04)');
+      sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+      x.fillStyle = sheen;
+      x.fillRect(0, 0, 512, 1024);
+
+      // Iconic bright-yellow sculpted cradling hands framing left & right edges
+      const drawHand = (mirror) => {
+        x.save();
+        if (mirror) {
+          x.translate(512, 0);
+          x.scale(-1, 1);
+        }
+        // Subtle bevel shadow under raised yellow metal hand
+        x.fillStyle = 'rgba(0,0,0,0.42)';
+        x.beginPath();
+        x.moveTo(0, 128);
+        x.lineTo(132, 34);
+        x.lineTo(154, 48);
+        x.lineTo(154, 300);
+        x.quadraticCurveTo(154, 342, 124, 342);
+        x.quadraticCurveTo(96, 342, 96, 300);
+        x.lineTo(96, 178);
+        x.lineTo(64, 240);
+        x.lineTo(64, 598);
+        x.lineTo(166, 742);
+        x.lineTo(166, 1024);
+        x.lineTo(0, 1024);
+        x.closePath();
+        x.fill();
+
+        const hg = x.createLinearGradient(0, 40, 170, 960);
+        hg.addColorStop(0, '#ffd93d');
+        hg.addColorStop(0.45, '#f4be1a');
+        hg.addColorStop(1, '#d89b0e');
+        x.fillStyle = hg;
+        x.beginPath();
+        x.moveTo(0, 120);
+        x.lineTo(124, 26);
+        x.lineTo(146, 42);
+        x.lineTo(146, 290);
+        x.quadraticCurveTo(146, 330, 118, 330);
+        x.quadraticCurveTo(90, 330, 90, 290);
+        x.lineTo(90, 168);
+        x.lineTo(54, 232);
+        x.lineTo(54, 590);
+        x.lineTo(158, 734);
+        x.lineTo(158, 1024);
+        x.lineTo(0, 1024);
+        x.closePath();
+        x.fill();
+
+        x.strokeStyle = 'rgba(255,245,180,0.65)';
+        x.lineWidth = 4;
+        x.stroke();
+        x.restore();
+      };
+      drawHand(false);
+      drawHand(true);
+
+      // Authentic Arabic/Persian top motto (clean spelling)
       x.textAlign = 'center';
       x.textBaseline = 'middle';
-      x.font = 'bold 82px sans-serif';
-      x.fillText('صندوق صدقه', 256, 456);
-      x.fillStyle = '#ffd978';
-      x.font = 'bold 40px sans-serif';
-      x.fillText('کمیته امداد', 256, 540);
-      x.fillStyle = 'rgba(235,245,255,0.9)';
-      x.font = 'bold 30px sans-serif';
-      x.fillText('صدقه دفع بلاست', 256, 622);
-      // Brass padlock clasp plate
-      x.fillStyle = '#c89b32';
-      x.fillRect(216, 738, 80, 96);
-      x.fillStyle = '#6c5114';
-      x.fillRect(236, 780, 40, 26);
-      x.fillStyle = '#181410';
-      x.beginPath(); x.arc(256, 862, 18, 0, Math.PI * 2); x.fill();
-      // Realistic street grime & raindrops
-      drawMicroGrain(x, 512, 1024, 2101, 0.16, 2);
+      x.fillStyle = 'rgba(0,0,0,0.45)';
+      x.font = 'bold 46px sans-serif';
+      x.fillText('الصَّدَقَةُ', 258, 162);
+      x.fillStyle = '#ffffff';
+      x.fillText('الصَّدَقَةُ', 256, 158);
+
+      x.font = 'bold 31px sans-serif';
+      x.fillStyle = 'rgba(0,0,0,0.45)';
+      x.fillText('تَدْفَعُ مِيتَةَ السُّوءِ', 258, 224);
+      x.fillStyle = '#f8f5e8';
+      x.fillText('تَدْفَعُ مِيتَةَ السُّوءِ', 256, 220);
+
+      x.font = 'bold 24px sans-serif';
+      x.fillStyle = '#a8d6ff';
+      x.fillText('صدقه دفع بلا است', 256, 274);
+
+      // Decorative subtle banknote slot graphic (top-right tilted, classic sticker feel)
+      x.save();
+      x.translate(322, 86);
+      x.rotate(0.28);
+      x.fillStyle = '#d7e3ee';
+      x.fillRect(-38, -14, 76, 28);
+      x.fillStyle = '#1b3b5a';
+      x.fillRect(-32, -8, 64, 16);
+      x.restore();
+
+      // Circular golden charity emblem in the middle
+      const ecx = 256, ecy = 486;
+      x.fillStyle = '#071d3d';
+      x.beginPath(); x.arc(ecx, ecy, 108, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = '#ffd54a';
+      x.lineWidth = 8;
+      x.stroke();
+      x.strokeStyle = '#d49a16';
+      x.lineWidth = 3;
+      x.beginPath(); x.arc(ecx, ecy, 94, 0, Math.PI * 2); x.stroke();
+
+      // Emblem inner golden cradling hands + tiny silhouette
+      x.fillStyle = '#ffd54a';
+      x.beginPath();
+      x.arc(ecx, ecy + 2, 46, 0.15 * Math.PI, 0.85 * Math.PI);
+      x.lineWidth = 10;
+      x.strokeStyle = '#ffd54a';
+      x.stroke();
+      // Left & right stylized palms inside emblem
+      x.beginPath();
+      x.moveTo(ecx - 54, ecy + 14); x.quadraticCurveTo(ecx - 62, ecy - 26, ecx - 28, ecy - 44);
+      x.lineTo(ecx - 22, ecy - 30); x.quadraticCurveTo(ecx - 44, ecy - 14, ecx - 38, ecy + 16);
+      x.closePath(); x.fill();
+      x.beginPath();
+      x.moveTo(ecx + 54, ecy + 14); x.quadraticCurveTo(ecx + 62, ecy - 26, ecx + 28, ecy - 44);
+      x.lineTo(ecx + 22, ecy - 30); x.quadraticCurveTo(ecx + 44, ecy - 14, ecx + 38, ecy + 16);
+      x.closePath(); x.fill();
+      // Small emblem crest dot
+      x.beginPath(); x.arc(ecx, ecy - 54, 10, 0, Math.PI * 2); x.fill();
+
+      // Center small elder & child inside emblem
+      x.beginPath(); x.arc(ecx - 8, ecy - 8, 9, 0, Math.PI * 2); x.fill();
+      x.fillRect(ecx - 16, ecy + 3, 16, 30);
+      x.beginPath(); x.arc(ecx + 14, ecy + 4, 7, 0, Math.PI * 2); x.fill();
+      x.fillRect(ecx + 8, ecy + 13, 12, 20);
+
+      // Arched light-blue banner ribbon underneath emblem
+      x.save();
+      x.strokeStyle = '#8cc9f5';
+      x.lineWidth = 44;
+      x.lineCap = 'round';
+      x.beginPath();
+      x.arc(ecx, ecy - 4, 122, 0.14 * Math.PI, 0.86 * Math.PI);
+      x.stroke();
+      x.strokeStyle = '#072a58';
+      x.lineWidth = 3;
+      x.beginPath();
+      x.arc(ecx, ecy - 4, 142, 0.14 * Math.PI, 0.86 * Math.PI);
+      x.stroke();
+      x.font = 'bold 21px sans-serif';
+      x.fillStyle = '#062045';
+      x.fillText('صندوق صدقات و خیرات', ecx, ecy + 120);
+      x.restore();
+
+      // Iconic yellow elder-with-cane & child silhouette near lower base
+      const scx = 256, scy = 856;
+      x.fillStyle = '#f8ca26';
+      // Elder head & coat
+      x.beginPath(); x.arc(scx + 12, scy - 68, 17, 0, Math.PI * 2); x.fill();
+      x.beginPath();
+      x.moveTo(scx - 10, scy - 44);
+      x.quadraticCurveTo(scx + 28, scy - 46, scx + 36, scy - 12);
+      x.lineTo(scx + 42, scy + 52);
+      x.lineTo(scx - 12, scy + 52);
+      x.closePath(); x.fill();
+      // Legs
+      x.fillRect(scx - 4, scy + 52, 13, 62);
+      x.fillRect(scx + 18, scy + 52, 13, 62);
+      // Walking cane
+      x.strokeStyle = '#f8ca26';
+      x.lineWidth = 7;
+      x.beginPath();
+      x.moveTo(scx + 42, scy - 8);
+      x.lineTo(scx + 48, scy + 114);
+      x.stroke();
+      // Child silhouette beside elder
+      x.beginPath(); x.arc(scx - 28, scy - 24, 13, 0, Math.PI * 2); x.fill();
+      x.beginPath();
+      x.moveTo(scx - 46, scy - 4);
+      x.lineTo(scx - 12, scy - 4);
+      x.lineTo(scx - 8, scy + 58);
+      x.lineTo(scx - 50, scy + 58);
+      x.closePath(); x.fill();
+      x.fillRect(scx - 40, scy + 58, 11, 56);
+      x.fillRect(scx - 22, scy + 58, 11, 56);
+
+      // Subtle enamel scratches, weathering & rain grime
+      drawMicroGrain(x, 512, 1024, 2101, 0.12, 2);
       const rnd = seededRand(2102);
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < 14; i++) {
         const sx = rnd() * 512;
         const g = x.createLinearGradient(sx, 0, sx, 420 + rnd() * 480);
-        g.addColorStop(0, 'rgba(0,0,0,0.22)');
+        g.addColorStop(0, 'rgba(0,0,0,0.18)');
         g.addColorStop(1, 'rgba(0,0,0,0)');
-        x.fillStyle = g; x.fillRect(sx, 0, 3 + rnd() * 8, 600);
+        x.fillStyle = g; x.fillRect(sx, 0, 2 + rnd() * 6, 560);
       }
       t.sadagheh = up(c, false, 'sadagheh');
+    }
+
+    // 21b. Sadagheh Box Top Cap with Recessed Coin Slot & Round Chrome Cylinder Lock (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      const bg = x.createLinearGradient(0, 0, 256, 256);
+      bg.addColorStop(0, '#125096');
+      bg.addColorStop(1, '#07244d');
+      x.fillStyle = bg;
+      x.fillRect(0, 0, 256, 256);
+      // Side yellow trim caps
+      x.fillStyle = '#f2bd18';
+      x.fillRect(0, 0, 24, 256);
+      x.fillRect(232, 0, 24, 256);
+      // Recessed metallic coin slot bezel
+      x.fillStyle = '#38516e';
+      x.fillRect(58, 72, 140, 36);
+      x.fillStyle = '#05080d';
+      x.fillRect(68, 80, 120, 20);
+      // Round chrome cylinder lock
+      x.fillStyle = '#d0dbe6';
+      x.beginPath(); x.arc(128, 168, 22, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#6f7e8e';
+      x.beginPath(); x.arc(128, 168, 16, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#121820';
+      x.fillRect(125, 158, 6, 20);
+      drawMicroGrain(x, 256, 256, 2109, 0.14, 2);
+      t.sadaghehTop = up(c, false, 'sadaghehTop');
     }
 
     // 22. IRANIAN PERSIAN METRO CERAMIC TILE WALL (sz x sz POT)

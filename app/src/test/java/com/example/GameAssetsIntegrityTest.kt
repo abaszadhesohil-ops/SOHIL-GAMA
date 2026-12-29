@@ -175,6 +175,16 @@ class GameAssetsIntegrityTest {
     assertTrue(game.contains("throwDecoy"))
     assertTrue(game.contains("snapCamera"))
     assertTrue(levels.contains("ghostTrain"))
+    assertTrue(props.contains("addSadaghehBox"))
+    assertTrue(textures.contains("sadaghehTop"))
+    assertTrue(levels.contains("addSadaghehBox"))
+    assertTrue(audio.contains("playMonsterVoice"))
+    assertTrue(enemy.contains("STARE"))
+    assertTrue(features.contains("MONSTER_DIALOGUES"))
+    assertTrue(features.contains("pickMonsterLine"))
+    assertTrue(html.contains("id=\"monster-sub-box\""))
+    assertTrue(html.contains("class=\"inv-primary-bar\""))
+    assertTrue(game.contains("triggerMonsterDialogue"))
 
     // Verify all 6 chapter builders and both endings are intact
     listOf(

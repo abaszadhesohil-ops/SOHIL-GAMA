@@ -482,6 +482,107 @@
       this._noiseBurst(0.55, 1150, 0.3, 1.5, 0.78);
     }
 
+    /* Procedural Spatial Creature Voice Synthesis (NOT pre-recorded human MP3):
+       Layers glottal low sawtooth, dual sweeping vowel formant bandpass filters,
+       breathy whisper noise, metallic echo delay, and distance-based lowpass muffling. */
+    playMonsterVoice(category = 'spot', proximity = 0.6, pan = 0) {
+      if (!this.ctx || !this.enabled || this.activeVoices >= this.maxVoices - 1) return;
+      const prox = Math.max(0.08, Math.min(1.0, proximity));
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const durMap = {
+        first_sight: 2.35, spot: 1.45, approach: 1.85, chase: 1.65,
+        player_hide: 2.15, lost: 1.95, zone_enter: 2.45, stage_end: 2.10
+      };
+      const dur = durMap[category] || 1.7;
+      const isChase = category === 'chase';
+      const isCalm = category === 'first_sight' || category === 'zone_enter' || category === 'lost' || category === 'player_hide';
+
+      // Master distance-muffled voice bus
+      const voiceGain = ctx.createGain();
+      const baseVol = (0.14 + prox * 0.26) * (isChase ? 1.15 : 0.92);
+      voiceGain.gain.setValueAtTime(0.0001, now);
+      voiceGain.gain.linearRampToValueAtTime(baseVol, now + 0.18);
+      voiceGain.gain.setValueAtTime(baseVol * 0.86, now + dur * 0.65);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      const muffle = ctx.createBiquadFilter();
+      muffle.type = 'lowpass';
+      muffle.frequency.setValueAtTime(420 + prox * 2380, now);
+      muffle.Q.value = 1.2;
+
+      // Subtle tunnel slapback echo
+      const delay = ctx.createDelay(0.45);
+      delay.delayTime.value = 0.17 + (1 - prox) * 0.14;
+      const fb = ctx.createGain();
+      fb.gain.value = 0.34;
+      muffle.connect(delay);
+      delay.connect(fb);
+      fb.connect(delay);
+      delay.connect(voiceGain);
+      muffle.connect(voiceGain);
+
+      // Glottal low sawtooth vocal cord carrier
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      const fStart = isChase ? 86 : (isCalm ? 62 : 70);
+      const fEnd = isChase ? 58 : (isCalm ? 48 : 52);
+      osc.frequency.setValueAtTime(fStart, now);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, now + dur);
+
+      // Slow creepy pitch vibrato / warble
+      const vib = ctx.createOscillator();
+      vib.frequency.value = isChase ? 9.5 : 3.2;
+      const vibG = ctx.createGain();
+      vibG.gain.value = isChase ? 7.5 : 3.6;
+      vib.connect(vibG);
+      vibG.connect(osc.frequency);
+
+      // Dual sweeping vowel formant filters (F1 / F2)
+      const f1 = ctx.createBiquadFilter();
+      f1.type = 'bandpass';
+      f1.Q.value = 5.5;
+      f1.frequency.setValueAtTime(isChase ? 520 : 340, now);
+      f1.frequency.linearRampToValueAtTime(isChase ? 290 : 480, now + dur * 0.45);
+      f1.frequency.linearRampToValueAtTime(240, now + dur);
+
+      const f2 = ctx.createBiquadFilter();
+      f2.type = 'bandpass';
+      f2.Q.value = 6.2;
+      f2.frequency.setValueAtTime(isChase ? 1180 : 880, now);
+      f2.frequency.linearRampToValueAtTime(isChase ? 760 : 1240, now + dur * 0.55);
+      f2.frequency.linearRampToValueAtTime(720, now + dur);
+
+      const mix1 = ctx.createGain(); mix1.gain.value = 0.72;
+      const mix2 = ctx.createGain(); mix2.gain.value = 0.46;
+      osc.connect(f1); osc.connect(f2);
+      f1.connect(mix1); f2.connect(mix2);
+      mix1.connect(muffle); mix2.connect(muffle);
+
+      this.activeVoices++;
+      const out = this._connect(voiceGain, 0.78, pan);
+      osc.onended = () => {
+        this.activeVoices = Math.max(0, this.activeVoices - 1);
+        osc.disconnect(); vib.disconnect(); vibG.disconnect();
+        f1.disconnect(); f2.disconnect(); mix1.disconnect(); mix2.disconnect();
+        muffle.disconnect(); delay.disconnect(); fb.disconnect(); voiceGain.disconnect();
+        if (out !== voiceGain) out.disconnect();
+      };
+      osc.start(now); vib.start(now);
+      osc.stop(now + dur + 0.05); vib.stop(now + dur + 0.05);
+
+      // Non-verbal breath / whisper / eerie metallic chuckle layer
+      this._noiseBurst(dur * 0.85, isCalm ? 780 : 1260, 0.08 + prox * 0.14, 1.5, 0.78, pan);
+      if (category === 'player_hide' || category === 'spot') {
+        // Short sinister double exhale / muffled chuckle
+        this._later(() => this._noiseBurst(0.14, 520, 0.09 + prox * 0.12, 2.4, 0.72, pan), 280);
+        this._later(() => this._noiseBurst(0.16, 440, 0.08 + prox * 0.11, 2.2, 0.76, pan), 480);
+      } else if (category === 'lost' || category === 'approach') {
+        // Raspy deep breath inhale/exhale
+        this._later(() => this._noiseBurst(0.55, 620, 0.07 + prox * 0.10, 1.2, 0.82, pan), 420);
+      }
+    }
+
     playHeartbeat(intensity = 0.5) {
       const vol = 0.18 + intensity * 0.34;
       this._tone(64, 0.14, 'sine', vol, 34, 0.15);

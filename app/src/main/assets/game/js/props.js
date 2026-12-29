@@ -304,6 +304,86 @@
     }
   }
 
+  /* 9. Authentic Octagonal Iranian Sadagheh Box (صندوق صدقه کمیته امداد) */
+  function addSadaghehBox(engine, colliders, cx, cz, rotY = 0) {
+    const sy = Math.sin(rotY), cy = Math.cos(rotY);
+    const place = (lx, ly, lz, sx, syy, sz, mat, rx = 0, ry = 0, rz = 0) => {
+      return engine.addMesh(Object.assign({
+        pos: [cx + lx * cy + lz * sy, ly, cz - lx * sy + lz * cy],
+        scale: [sx, syy, sz],
+        rot: [rx, ry + rotY, rz]
+      }, mat));
+    };
+
+    const navyMetal = { geo: 'box', tex: 'white', color: [0.055, 0.22, 0.44], roughness: 0.26, metallic: 0.62, specPower: 56, specStrength: 0.78 };
+    const yellowHand = { geo: 'box', tex: 'white', color: [0.96, 0.74, 0.08], roughness: 0.28, metallic: 0.45, specPower: 48, specStrength: 0.66 };
+    const yellowPost = { geo: 'box', tex: 'white', color: [0.90, 0.68, 0.08], roughness: 0.34, metallic: 0.52, specPower: 44, specStrength: 0.58 };
+    const chrome = { geo: 'cyl', tex: 'trainSteel', color: [0.82, 0.88, 0.94], roughness: 0.16, metallic: 0.95, specPower: 76, specStrength: 0.96 };
+
+    // Grounded mounting base plate & bright-yellow square steel post
+    place(0, 0.03, 0, 0.44, 0.06, 0.44, { geo: 'box', tex: 'trainSteel', color: [0.16, 0.19, 0.24], roughness: 0.55, metallic: 0.72 });
+    place(0, 0.42, 0, 0.13, 0.78, 0.13, yellowPost);
+    // Red stencil collar right under the box head (as seen on real street boxes)
+    place(0, 0.77, 0, 0.145, 0.06, 0.145, { geo: 'box', tex: 'white', color: [0.82, 0.18, 0.12], roughness: 0.42 });
+
+    // Octagonal / chamfered navy-blue sheet-metal cabinet body
+    place(0, 1.24, 0, 0.56, 0.68, 0.34, navyMetal);              // central rectangular core
+    place(0, 1.24, 0, 0.76, 0.36, 0.33, navyMetal);              // wide midsection flank
+    place(0, 1.60, 0, 0.44, 0.10, 0.32, navyMetal);              // top cap shoulder
+    place(0, 0.88, 0, 0.34, 0.14, 0.30, navyMetal);              // tapered base throat
+    // 45-degree chamfered octagonal corner wings
+    place(-0.27, 1.50, 0, 0.26, 0.16, 0.325, navyMetal, 0, 0, 0.62);
+    place(0.27,  1.50, 0, 0.26, 0.16, 0.325, navyMetal, 0, 0, -0.62);
+    place(-0.24, 0.98, 0, 0.28, 0.16, 0.315, navyMetal, 0, 0, -0.62);
+    place(0.24,  0.98, 0, 0.28, 0.16, 0.315, navyMetal, 0, 0, 0.62);
+
+    // Sculpted bright-yellow cradling hands framing BOTH left & right sides (front & back relief!)
+    [-1, 1].forEach((side) => {
+      // Wide outer vertical palm ridge wrapping front-to-back slightly
+      place(side * 0.355, 1.25, 0.0, 0.11, 0.34, 0.355, yellowHand);
+      // Angled upper finger slope rising toward top hood
+      place(side * 0.265, 1.49, 0.0, 0.24, 0.11, 0.348, yellowHand, 0, 0, side * -0.64);
+      // Angled lower palm tapering down to the yellow post
+      place(side * 0.235, 0.99, 0.0, 0.28, 0.12, 0.335, yellowHand, 0, 0, side * 0.66);
+      // Lower wrist block seated on top of post shoulder
+      place(side * 0.14,  0.86, 0.0, 0.14, 0.12, 0.32, yellowHand);
+      // Inward-curling thumb relief on front face
+      place(side * 0.215, 1.33, 0.168, 0.06, 0.20, 0.04, yellowHand, 0, 0, side * 0.06);
+      place(side * 0.215, 1.22, 0.168, 0.055, 0.06, 0.04, yellowHand);
+    });
+
+    // Front artwork face plate (crisp calligraphy, emblem, ribbon & silhouettes)
+    place(0, 1.24, 0.176, 0.56, 0.74, 0.018, {
+      geo: 'box', tex: 'sadagheh', emissive: [0.07, 0.14, 0.24],
+      roughness: 0.22, metallic: 0.38, specPower: 60, specStrength: 0.72
+    });
+    // Rear matching deep blue enamel face
+    place(0, 1.24, -0.176, 0.52, 0.68, 0.016, navyMetal);
+
+    // Top flat deck with recessed dark coin slot & chrome cylindrical keyhole lock
+    place(0, 1.655, 0, 0.44, 0.022, 0.30, {
+      geo: 'box', tex: 'sadaghehTop', roughness: 0.28, metallic: 0.52, specPower: 54, specStrength: 0.72
+    });
+    // Raised physical recessed slot bezel & dark slit
+    place(0, 1.67, -0.04, 0.20, 0.014, 0.048, { geo: 'box', tex: 'trainSteel', color: [0.10, 0.16, 0.24] });
+    place(0, 1.676, -0.04, 0.16, 0.012, 0.020, { geo: 'box', tex: 'white', color: [0.02, 0.02, 0.03], unlit: true });
+    // Prominent round chrome cylinder keyhole lock
+    place(0, 1.678, 0.075, 0.056, 0.026, 0.056, chrome);
+    place(0, 1.692, 0.075, 0.010, 0.008, 0.028, { geo: 'box', tex: 'white', color: [0.04, 0.05, 0.07], unlit: true });
+
+    // Soft grounded contact shadow blob
+    addShadow(engine, cx, cz, 1.18, 0.98, 0.76);
+
+    if (colliders) {
+      colliders.push({
+        minX: cx - 0.38, maxX: cx + 0.38,
+        minY: 0, maxY: 1.72,
+        minZ: cz - 0.26, maxZ: cz + 0.26,
+        enabled: true, blocksSight: false
+      });
+    }
+  }
+
   global.Props3D = {
     addShadow,
     createPickupModel,
@@ -313,6 +393,7 @@
     addBarrier,
     addDumpster,
     addUrbanTree,
-    addRoadSign
+    addRoadSign,
+    addSadaghehBox
   };
 })(window);

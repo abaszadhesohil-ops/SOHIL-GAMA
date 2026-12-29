@@ -285,6 +285,10 @@
       <span id="prompt-label">تعامل</span>
     </button>
 
+    <div id="monster-sub-box" class="monster-sub-box hidden" dir="rtl">
+      <div class="msub-head"><span class="msub-dot"></span><strong>سوژه ۰۹</strong></div>
+      <div id="monster-sub-text" class="msub-text"></div>
+    </div>
     <div id="subtitle-box" class="subtitle-box hidden" dir="rtl"></div>
     <div id="sound-cue-box" class="sound-cue-box hidden" dir="rtl"></div>
     <div id="toast-box" class="toast-box hidden" dir="rtl"></div>
@@ -362,14 +366,17 @@
             <h3 id="inv-sel-name">چراغ‌قوه تاکتیکی</h3>
             <div class="inv-sel-fa" id="inv-sel-fa">Tactical Flashlight</div>
             <p id="inv-sel-desc">برای بررسی دقیق، استفاده یا ترکیب یک آیتم را انتخاب کنید.</p>
-            <div class="inv-actions">
-              <button class="btn-secondary small" id="inv-examine-btn">بررسی دقیق</button>
-              <button class="btn-primary small" id="inv-use-btn">استفاده</button>
-              <button class="btn-secondary small" id="inv-combine-btn">ترکیب</button>
+            <div class="inv-actions-secondary">
+              <button class="btn-ghost small" id="inv-examine-btn">بررسی دقیق</button>
               <button class="btn-ghost small hidden" id="inv-stash-btn">انتقال به انبار</button>
             </div>
             <div id="inv-msg" class="inv-msg"></div>
           </div>
+        </div>
+
+        <div class="inv-primary-bar" aria-label="عملیات اصلی موجودی">
+          <button class="inv-wide-btn" id="inv-use-btn">استفاده / Use</button>
+          <button class="inv-wide-btn combine" id="inv-combine-btn">ترکیب / Combine</button>
         </div>
       </div>
     </div>

@@ -48,36 +48,42 @@
 
   const BACKPACK_CAPACITY = 12;
 
-  /* Detailed original inline SVG icons for every item (no emoji fallback!) */
+  /* Glossy high-contrast metallic SVG icons (matching 5x2 dark inventory reference!) */
   function getItemSvg(id) {
-    const svg = (inner) => `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+    const svg = (inner) => `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg"><defs>
+      <linearGradient id="gMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#dfe8f2"/><stop offset="42%" stop-color="#6b7a8c"/><stop offset="100%" stop-color="#1d242e"/></linearGradient>
+      <linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff0a6"/><stop offset="48%" stop-color="#e3a829"/><stop offset="100%" stop-color="#7a4c08"/></linearGradient>
+      <linearGradient id="gRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff5858"/><stop offset="55%" stop-color="#b81d1d"/><stop offset="100%" stop-color="#5c0909"/></linearGradient>
+      <linearGradient id="gBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c2e4ff"/><stop offset="45%" stop-color="#2c7ec8"/><stop offset="100%" stop-color="#0b2847"/></linearGradient>
+      <radialGradient id="gBeam" cx="0%" cy="50%" r="90%"><stop offset="0%" stop-color="rgba(255,255,255,0.95)"/><stop offset="45%" stop-color="rgba(210,235,255,0.42)"/><stop offset="100%" stop-color="rgba(180,220,255,0)"/></radialGradient>
+    </defs>${inner}</svg>`;
     switch (id) {
       case 'flashlight':
-        return svg('<rect x="10" y="25" width="32" height="14" rx="4" fill="#3a4552" stroke="#8aa0b8" stroke-width="2"/><path d="M42 23 L52 18 L52 46 L42 41 Z" fill="#232c36" stroke="#c89a56" stroke-width="2"/><polygon points="52,20 62,15 62,49 52,44" fill="rgba(255,220,130,0.45)"/><circle cx="24" cy="32" r="3" fill="#ee9432"/><rect x="14" y="27" width="4" height="10" fill="#202830"/>');
+        return svg('<polygon points="48,14 63,8 63,56 48,50" fill="url(#gBeam)"/><path d="M9 28 L37 22 L37 42 L9 36 Z" fill="url(#gMetal)" stroke="#f0f6fc" stroke-width="1.2"/><path d="M37 20 L50 13 L50 51 L37 44 Z" fill="url(#gMetal)" stroke="#fff" stroke-width="1.2"/><ellipse cx="50" cy="32" rx="3.8" ry="17" fill="#e8f6ff"/><circle cx="24" cy="32" r="2.6" fill="#ffcf75"/><line x1="13" y1="29" x2="34" y2="25" stroke="rgba(255,255,255,0.55)" stroke-width="1.6"/>');
       case 'battery':
-        return svg('<rect x="20" y="14" width="24" height="40" rx="4" fill="#1b3a2e" stroke="#45e08a" stroke-width="2"/><rect x="26" y="8" width="12" height="6" rx="2" fill="#d8b25c"/><rect x="20" y="24" width="24" height="16" fill="#276e4a"/><path d="M34 22 L27 33 H33 L30 42 L39 30 H33 Z" fill="#ffe17d"/>');
+        return svg('<rect x="19" y="13" width="26" height="42" rx="5" fill="url(#gMetal)" stroke="#e6eef8" stroke-width="1.4"/><rect x="25" y="7" width="14" height="7" rx="2" fill="url(#gGold)"/><rect x="19" y="23" width="26" height="19" fill="url(#gGold)"/><path d="M34 22 L27 33 H33 L30 42 L39 30 H33 Z" fill="#181208"/><line x1="23" y1="16" x2="23" y2="51" stroke="rgba(255,255,255,0.45)" stroke-width="2"/>');
       case 'medkit':
-        return svg('<rect x="10" y="18" width="44" height="34" rx="5" fill="#b82424" stroke="#f0d8d8" stroke-width="2"/><path d="M24 18 V12 H40 V18" stroke="#d0d8e2" stroke-width="3" fill="none"/><rect x="29" y="26" width="6" height="18" rx="1" fill="#fff"/><rect x="23" y="32" width="18" height="6" rx="1" fill="#fff"/>');
+        return svg('<path d="M23 18 V12 Q32 8 41 12 V18" stroke="#e4ebf5" stroke-width="3.2" fill="none"/><rect x="9" y="18" width="46" height="35" rx="5" fill="url(#gRed)" stroke="#ffd6d6" stroke-width="1.4"/><rect x="28.5" y="26" width="7" height="19" rx="1.2" fill="#fff"/><rect x="22.5" y="32" width="19" height="7" rx="1.2" fill="#fff"/><rect x="15" y="19" width="6" height="3" fill="#dce6f2"/><rect x="43" y="19" width="6" height="3" fill="#dce6f2"/>');
       case 'train_key':
       case 'apt_key':
-        return svg('<circle cx="22" cy="32" r="11" fill="#c99636" stroke="#ffe19a" stroke-width="2.2"/><circle cx="22" cy="32" r="4.5" fill="#18120a"/><rect x="33" y="29" width="23" height="6" rx="1.5" fill="#c99636" stroke="#ffe19a" stroke-width="1.6"/><rect x="44" y="35" width="4" height="8" fill="#d8aa4a"/><rect x="51" y="35" width="4" height="6" fill="#d8aa4a"/>');
+        return svg('<g transform="rotate(-38 32 32)"><circle cx="20" cy="32" r="11" fill="url(#gGold)" stroke="#fff5bf" stroke-width="1.4"/><circle cx="20" cy="32" r="4.5" fill="#090806"/><rect x="30" y="29" width="26" height="6.2" rx="1.4" fill="url(#gGold)" stroke="#fff5bf" stroke-width="1"/><rect x="44" y="35" width="4.4" height="8.5" fill="#f3be3c"/><rect x="51" y="35" width="4.4" height="6.5" fill="#ffd970"/></g>');
       case 'shop_key':
-        return svg('<circle cx="22" cy="32" r="11" fill="#8ea4be" stroke="#dce8f8" stroke-width="2.2"/><circle cx="22" cy="32" r="4.5" fill="#121822"/><rect x="33" y="29" width="22" height="6" rx="1.5" fill="#9fb4cc" stroke="#dce8f8" stroke-width="1.5"/><rect x="42" y="35" width="4" height="7" fill="#9fb4cc"/><rect x="49" y="35" width="4" height="9" fill="#9fb4cc"/>');
+        return svg('<g transform="rotate(-38 32 32)"><circle cx="20" cy="32" r="11" fill="url(#gMetal)" stroke="#fff" stroke-width="1.4"/><circle cx="20" cy="32" r="4.5" fill="#080c12"/><rect x="30" y="29" width="25" height="6.2" rx="1.4" fill="url(#gMetal)" stroke="#fff" stroke-width="1"/><rect x="43" y="35" width="4.2" height="7.5" fill="#cfdbe8"/><rect x="50" y="35" width="4.2" height="9" fill="#e6eef7"/></g>');
       case 'alpha_card':
-        return svg('<rect x="8" y="18" width="48" height="28" rx="4" fill="#173a5e" stroke="#4da6ff" stroke-width="2"/><rect x="8" y="24" width="48" height="6" fill="#0d2238"/><rect x="14" y="34" width="11" height="8" rx="1.5" fill="#e5bd5a"/><line x1="30" y1="36" x2="50" y2="36" stroke="#9ad0ff" stroke-width="2"/><line x1="30" y1="41" x2="43" y2="41" stroke="#5b9bd5" stroke-width="2"/>');
+        return svg('<g transform="rotate(-12 32 32)"><rect x="7" y="17" width="50" height="30" rx="4" fill="url(#gBlue)" stroke="#d9f0ff" stroke-width="1.4"/><rect x="7" y="23" width="50" height="6" fill="#071a30"/><rect x="13" y="34" width="12" height="9" rx="1.5" fill="url(#gGold)"/><line x1="30" y1="36" x2="50" y2="36" stroke="#ffffff" stroke-width="2"/><line x1="30" y1="41" x2="43" y2="41" stroke="#9ad0ff" stroke-width="2"/></g>');
       case 'master_card':
-        return svg('<rect x="8" y="18" width="48" height="28" rx="4" fill="#5e4110" stroke="#ffd273" stroke-width="2.2"/><rect x="8" y="24" width="48" height="6" fill="#3a2608"/><rect x="14" y="34" width="11" height="8" rx="1.5" fill="#ffe694"/><circle cx="46" cy="38" r="5" fill="#ff3e3e" opacity="0.88"/>');
+        return svg('<g transform="rotate(-12 32 32)"><rect x="7" y="17" width="50" height="30" rx="4" fill="url(#gGold)" stroke="#fff7cc" stroke-width="1.5"/><rect x="7" y="23" width="50" height="6" fill="#4d2f04"/><rect x="13" y="34" width="12" height="9" rx="1.5" fill="#fff5bf"/><circle cx="46" cy="38.5" r="5" fill="#ff3636" stroke="#fff" stroke-width="1"/></g>');
       case 'fuse_core':
-        return svg('<rect x="10" y="23" width="10" height="18" rx="2" fill="#c9973b" stroke="#ffdf8a" stroke-width="1.6"/><rect x="44" y="23" width="10" height="18" rx="2" fill="#c9973b" stroke="#ffdf8a" stroke-width="1.6"/><rect x="20" y="25" width="24" height="14" fill="rgba(160,220,255,0.28)" stroke="#9ed8ff" stroke-width="1.8"/><path d="M20 32 L26 29 L32 35 L38 29 L44 32" stroke="#ffb84d" stroke-width="2.4" fill="none"/>');
+        return svg('<rect x="8" y="22" width="11" height="20" rx="2" fill="url(#gGold)" stroke="#fff3b5" stroke-width="1.2"/><rect x="45" y="22" width="11" height="20" rx="2" fill="url(#gGold)" stroke="#fff3b5" stroke-width="1.2"/><rect x="19" y="24" width="26" height="16" fill="rgba(160,224,255,0.28)" stroke="#d4f0ff" stroke-width="1.5"/><path d="M19 32 L26 28 L32 36 L38 28 L45 32" stroke="#ffd273" stroke-width="2.6" fill="none"/>');
       case 'relay_coil':
-        return svg('<rect x="14" y="18" width="36" height="28" rx="4" fill="#2b3038" stroke="#8a96a6" stroke-width="1.8"/><path d="M18 24 H46 M18 30 H46 M18 36 H46 M18 42 H46" stroke="#d97736" stroke-width="3.2" stroke-linecap="round"/><line x1="22" y1="46" x2="22" y2="54" stroke="#d8b25c" stroke-width="3"/><line x1="42" y1="46" x2="42" y2="54" stroke="#d8b25c" stroke-width="3"/>');
+        return svg('<rect x="13" y="17" width="38" height="29" rx="4" fill="url(#gMetal)" stroke="#e6eef8" stroke-width="1.4"/><path d="M18 24 H46 M18 30 H46 M18 36 H46 M18 42 H46" stroke="#e68a3e" stroke-width="3.4" stroke-linecap="round"/><line x1="22" y1="46" x2="22" y2="55" stroke="#ffcf75" stroke-width="3.2"/><line x1="42" y1="46" x2="42" y2="55" stroke="#ffcf75" stroke-width="3.2"/>');
       case 'power_cell':
-        return svg('<rect x="18" y="10" width="28" height="44" rx="5" fill="#123044" stroke="#53d6ff" stroke-width="2.4"/><rect x="23" y="17" width="18" height="30" rx="2" fill="rgba(64,218,255,0.68)"/><rect x="14" y="15" width="36" height="5" rx="1" fill="#c9973b"/><rect x="14" y="44" width="36" height="5" rx="1" fill="#c9973b"/><line x1="23" y1="32" x2="41" y2="32" stroke="#fff" stroke-width="2.2"/>');
+        return svg('<rect x="18" y="10" width="28" height="44" rx="5" fill="#0d2638" stroke="#96e6ff" stroke-width="1.8"/><rect x="23" y="17" width="18" height="30" rx="2" fill="url(#gBlue)"/><rect x="13" y="14" width="38" height="6" rx="1.2" fill="url(#gGold)"/><rect x="13" y="44" width="38" height="6" rx="1.2" fill="url(#gGold)"/><line x1="23" y1="32" x2="41" y2="32" stroke="#fff" stroke-width="2.4"/>');
       case 'signal_note':
       case 'lab_dossier':
-        return svg('<rect x="14" y="8" width="36" height="48" rx="3" fill="#e5d9bf" stroke="#9e8762" stroke-width="2"/><line x1="20" y1="18" x2="44" y2="18" stroke="#5a4b38" stroke-width="2.4"/><line x1="20" y1="26" x2="44" y2="26" stroke="#6c5c46" stroke-width="1.8"/><line x1="20" y1="33" x2="39" y2="33" stroke="#6c5c46" stroke-width="1.8"/><rect x="20" y="40" width="24" height="8" rx="1" fill="#a82626" opacity="0.82"/>');
+        return svg('<g transform="rotate(-6 32 32)"><rect x="13" y="8" width="38" height="48" rx="3" fill="#efe2c4" stroke="#bfa478" stroke-width="1.6"/><line x1="20" y1="18" x2="44" y2="18" stroke="#4c3d2a" stroke-width="2.4"/><line x1="20" y1="26" x2="44" y2="26" stroke="#6c5c46" stroke-width="1.8"/><line x1="20" y1="33" x2="39" y2="33" stroke="#6c5c46" stroke-width="1.8"/><rect x="20" y="40" width="24" height="8" rx="1" fill="#b82424"/></g>');
       default:
-        return svg('<rect x="16" y="16" width="32" height="32" rx="6" fill="#2e3948" stroke="#9eb2c9" stroke-width="2"/>');
+        return svg('<rect x="16" y="16" width="32" height="32" rx="6" fill="url(#gMetal)" stroke="#e6eef8" stroke-width="1.4"/>');
     }
   }
 
@@ -150,6 +156,58 @@
     el.textContent = msg;
     el.classList.remove('hidden');
     subtitleTimer = dur;
+  }
+
+  /* Cinematic Monster Voice + Typewriter Subtitle Controller (anti-repeat & distance-scaled) */
+  let monsterSubTimer = 0;
+  let monsterTypeTimer = 0;
+  let monsterVoiceCooldown = 0;
+  let monsterCatCooldowns = {};
+  let monsterZoneSpoke = false;
+  let monsterStageEndSpoke = false;
+
+  function triggerMonsterDialogue(category, dist = 10, force = false) {
+    if (!window.GameFeatures || !window.GameFeatures.pickMonsterLine) return;
+    const nowSec = elapsed;
+    if (!force) {
+      if (nowSec < monsterVoiceCooldown) return;
+      if (monsterCatCooldowns[category] && nowSec < monsterCatCooldowns[category]) return;
+    }
+    const line = window.GameFeatures.pickMonsterLine(category);
+    if (!line) return;
+
+    const prox = Math.max(0.08, Math.min(1.0, 1 - Math.max(0, dist - 2.0) / 18.0));
+    let pan = 0;
+    if (enemy && enemy.active) {
+      const dxE = enemy.pos.x - player.x, dzE = enemy.pos.z - player.z;
+      const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+      pan = Math.max(-0.92, Math.min(0.92, (dxE * rx + dzE * rz) / Math.max(1.0, dist)));
+    }
+
+    monsterVoiceCooldown = nowSec + (category === 'chase' ? 6.5 : 8.5);
+    monsterCatCooldowns[category] = nowSec + (category === 'approach' ? 18.0 : 14.0);
+
+    if (sound && sound.playMonsterVoice) sound.playMonsterVoice(category, prox, pan);
+
+    if (!saveData.settings.subtitles) return;
+    const box = $('monster-sub-box');
+    const txt = $('monster-sub-text');
+    if (!box || !txt) return;
+    if (monsterTypeTimer) { clearInterval(monsterTypeTimer); monsterTypeTimer = 0; }
+    box.classList.remove('hidden', 'near', 'far');
+    box.classList.add(prox > 0.56 ? 'near' : 'far');
+    txt.textContent = '';
+    let idx = 0;
+    const stepMs = category === 'chase' ? 28 : 42;
+    monsterTypeTimer = setInterval(() => {
+      idx++;
+      txt.textContent = line.slice(0, idx);
+      if (idx >= line.length) {
+        clearInterval(monsterTypeTimer);
+        monsterTypeTimer = 0;
+      }
+    }, stepMs);
+    monsterSubTimer = Math.max(4.4, line.length * (stepMs / 1000) + 2.6);
   }
 
   function updateBatteryUI() {
@@ -615,6 +673,19 @@
     window.Math3D.resolveCircleAABB(player, 0.36, 1.7, level.colliders);
 
     enemy = new window.MysteriousEntity(engine, level.enemyConfig);
+    monsterZoneSpoke = false;
+    monsterStageEndSpoke = false;
+    monsterVoiceCooldown = elapsed + 3.2;
+    monsterCatCooldowns = {};
+    if (monsterTypeTimer) { clearInterval(monsterTypeTimer); monsterTypeTimer = 0; }
+    if ($('monster-sub-box')) $('monster-sub-box').classList.add('hidden');
+    enemy.onEvent = (ev, d) => {
+      if (mode !== 'playing') return;
+      if (ev === 'first_sight') triggerMonsterDialogue('first_sight', d, true);
+      else if (ev === 'spot') triggerMonsterDialogue('spot', d, false);
+      else if (ev === 'chase') triggerMonsterDialogue('chase', d, false);
+      else if (ev === 'lost') triggerMonsterDialogue('lost', d, false);
+    };
     sound.setMood(meta.mood);
 
     $('hud-chapter').textContent = `فصل ${num} // ${meta.title}`;
@@ -800,7 +871,9 @@
     $('inv-tab-storage').classList.toggle('active', invTab === 'storage');
 
     const activeList = invTab === 'story' ? storyItems : invTab === 'storage' ? stashItems : bpItems;
-    const slotCount = invTab === 'story' ? Math.max(8, Math.ceil(activeList.length / 4) * 4) : BACKPACK_CAPACITY;
+    const slotCount = invTab === 'story'
+      ? Math.max(10, Math.ceil(activeList.length / 5) * 5)
+      : (activeList.length > 10 ? 15 : 10);
 
     for (let i = 0; i < slotCount; i++) {
       const id = activeList[i];
@@ -867,7 +940,7 @@
     $('inv-examine-btn').disabled = false;
     $('inv-use-btn').disabled = !(invTab !== 'storage' && sel.usable);
     $('inv-combine-btn').disabled = (invTab !== 'backpack');
-    $('inv-combine-btn').textContent = combineMode ? 'لغو ترکیب' : 'ترکیب';
+    $('inv-combine-btn').textContent = combineMode ? 'لغو ترکیب / Cancel' : 'ترکیب / Combine';
 
     const stashBtn = $('inv-stash-btn');
     const canTransfer = atStorageCrate && sel.id !== 'flashlight' && sel.category !== 'story';
@@ -1014,6 +1087,10 @@
         showToast(radioMode === 'sensor'
           ? 'هشدار: رادیو هنوز روشن است! خش‌خش آن ممکن است سوژه ۰۹ را لو بدهد!'
           : 'درون کمد مخفی شدید. برای خروج دوباره «استفاده» را بزنید.');
+        if (enemy && enemy.active) {
+          const dE = Math.hypot(enemy.pos.x - player.x, enemy.pos.z - player.z);
+          if (dE < 16) triggerMonsterDialogue('player_hide', dE, false);
+        }
       } else {
         player.hidden = false;
         player.x = hiddenInLocker.exitX;
@@ -1597,6 +1674,10 @@
       soundCueTimer -= dt;
       if (soundCueTimer <= 0) $('sound-cue-box').classList.add('hidden');
     }
+    if (monsterSubTimer > 0) {
+      monsterSubTimer -= dt;
+      if (monsterSubTimer <= 0 && $('monster-sub-box')) $('monster-sub-box').classList.add('hidden');
+    }
 
     // Animated dust motes over photorealistic AAA menu key art (zero blocky cubes, low GPU draw)
     if (mode === 'menu') {
@@ -1827,6 +1908,20 @@
             : `[صدای قدم‌های فلزی از ${dirTxt}]`, 2.6);
         }
         if (ai.state === 'CHASE' && ai.distance < 11) chaseBoost = saveData.settings.comfortMode ? 1.0 : 3.2;
+        if (!monsterZoneSpoke && (currentChapter === 3 || currentChapter === 5) && elapsed > 4.5 && mode === 'playing') {
+          monsterZoneSpoke = true;
+          triggerMonsterDialogue('zone_enter', ai.distance, false);
+        }
+        if (ai.distance < 8.5 && ai.distance > 3.2 && ai.state !== 'CHASE' && !player.hidden) {
+          triggerMonsterDialogue('approach', ai.distance, false);
+        }
+        if (!monsterStageEndSpoke && level && level.interactables) {
+          const exitDoor = level.interactables.find(it => it.type === 'door' && it.nextChapter);
+          if (exitDoor && Math.hypot(exitDoor.x - player.x, exitDoor.z - player.z) < 6.5) {
+            monsterStageEndSpoke = true;
+            triggerMonsterDialogue('stage_end', ai.distance, false);
+          }
+        }
         if (ai.caught) {
           saveData.stats.timesCaught = (saveData.stats.timesCaught || 0) + 1;
           window.SaveSystem.save(saveData);

@@ -7,6 +7,7 @@
     PATROL: 'PATROL',
     INVESTIGATE: 'INVESTIGATE',
     HEAR_SOUND: 'HEAR_SOUND',
+    STARE: 'STARE',
     SEARCH: 'SEARCH',
     CHASE: 'CHASE',
     LOSE_TARGET: 'LOSE_TARGET',
@@ -36,6 +37,8 @@
       this.stepPhase = 0;
       this.lastStepSign = 1;
       this.alertedOnce = false;
+      this.hasSeenPlayerOnce = false;
+      this.onEvent = null;
       this.stuckTimer = 0;
       this.lastCheckPos = { x: 0, z: 0 };
       this.detourDir = 1;
@@ -59,6 +62,7 @@
       this.stuckTimer = 0;
       this.lastKnown = null;
       this.alertedOnce = false;
+      this.hasSeenPlayerOnce = false;
       this.patrolSpeed = config.patrolSpeed || 1.9;
       this.chaseSpeed = config.chaseSpeed || 3.55;
       this._buildModel();
@@ -452,6 +456,22 @@
           }
           break;
 
+        case AI_STATE.STARE:
+          // Eerie dead-stop stare locking onto the player before lunging into chase
+          this.curSpeed *= Math.max(0, 1 - dt * 10);
+          if (this.lastKnown) {
+            const sYaw = Math.atan2(this.lastKnown.x - this.pos.x, this.lastKnown.z - this.pos.z);
+            this.yaw += global.Math3D.angleDiff(this.yaw, sYaw) * Math.min(1, dt * 7.5);
+          }
+          if (seesPlayer) this.lastKnown = { x: player.x, z: player.z };
+          this.stateTimer -= dt;
+          if (dist < 4.0 && seesPlayer) { this._enterChase(player, sound, true); break; }
+          if (this.stateTimer <= 0) {
+            if (seesPlayer || dist < 11.5) this._enterChase(player, sound, true);
+            else { this.state = AI_STATE.INVESTIGATE; this.stateTimer = 4.2; }
+          }
+          break;
+
         case AI_STATE.SEARCH:
           this.curSpeed *= Math.max(0, 1 - dt * 7);
           this.yaw += Math.sin(this.animTime * 1.9) * dt * 1.65;
@@ -469,6 +489,7 @@
             if (this.stateTimer <= 0) {
               this.state = AI_STATE.LOSE_TARGET;
               this.stateTimer = 2.5;
+              if (this.onEvent) this.onEvent('lost', dist);
               break;
             }
           }
@@ -516,13 +537,35 @@
       return { caught: !player.hidden && dist < this.catchDist, distance: dist, state: this.state };
     }
 
-    _enterChase(player, sound) {
+    _enterChase(player, sound, skipStare = false) {
+      const dist = Math.hypot(player.x - this.pos.x, player.z - this.pos.z);
+      if (!skipStare && !this.alertedOnce && dist > 4.6) {
+        // Fair, terrifying stop-and-stare pause before charging
+        this.state = AI_STATE.STARE;
+        this.lastKnown = { x: player.x, z: player.z };
+        this.stateTimer = 0.68;
+        if (!this.hasSeenPlayerOnce) {
+          this.hasSeenPlayerOnce = true;
+          if (this.onEvent) this.onEvent('first_sight', dist);
+        } else {
+          if (this.onEvent) this.onEvent('spot', dist);
+        }
+        return;
+      }
       this.state = AI_STATE.CHASE;
       this.lastKnown = { x: player.x, z: player.z };
       this.stateTimer = 3.0;
       if (!this.alertedOnce) {
         this.alertedOnce = true;
         if (sound) sound.playEntityAlert();
+        if (this.onEvent) {
+          if (!this.hasSeenPlayerOnce) {
+            this.hasSeenPlayerOnce = true;
+            this.onEvent('first_sight', dist);
+          } else {
+            this.onEvent('chase', dist);
+          }
+        }
         if (window.AndroidBridge && window.AndroidBridge.vibrate) window.AndroidBridge.vibrate(140);
       }
     }
