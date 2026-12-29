@@ -135,15 +135,22 @@
 
       // Hemisphere ambient sky/ground bounce + floor-contact AO grounding walls & props
       float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-      float contactAO = mix(0.50, 1.0, smoothstep(-0.08, 0.72, vWorldPos.y));
-      float wallAO = mix(contactAO, 1.0, smoothstep(0.15, 0.92, abs(vNormal.y)));
-      vec3 ambSky = uAmbient * vec3(1.34, 1.40, 1.52);
-      vec3 ambGnd = uAmbient * vec3(0.40, 0.39, 0.44);
+      // Multi-scale analytic contact occlusion; derivative term approximates screen-space creases.
+      float floorProximity = 1.0 - smoothstep(0.04, 1.05, max(vWorldPos.y, 0.0));
+      float contactAO = mix(0.46, 1.0, 1.0 - floorProximity * (1.0 - abs(N.y)) * 0.62);
+      float wallAO = mix(contactAO, 1.0, smoothstep(0.12, 0.94, abs(N.y)));
+      float creaseAO = 1.0;
+      ${hasDerivatives ? 'float normalVariation = length(dFdx(N)) + length(dFdy(N));\n      creaseAO = clamp(1.0 - normalVariation * 0.055, 0.78, 1.0);' : ''}
+      vec3 ambSky = uAmbient * vec3(1.42, 1.48, 1.62);
+      vec3 ambGnd = uAmbient * vec3(0.34, 0.33, 0.38);
       vec3 hemiLight = mix(ambGnd, ambSky, hemi);
-      // A restrained cool bounce keeps dark corners readable without flattening contrast.
-      hemiLight += vec3(0.012, 0.018, 0.028) * (1.0 - hemi) * (1.0 - contactAO);
+      // Approximate indirect bounce: cool sky fill + subtle warm floor bounce.
+      vec3 skyBounce = vec3(0.026, 0.041, 0.064) * hemi * (1.0 - metal * 0.35);
+      vec3 groundBounce = vec3(0.030, 0.021, 0.014) * (1.0 - hemi) * (1.0 - floorProximity * 0.45);
+      hemiLight += skyBounce + groundBounce;
       float materialAO = mix(1.0, ormSample.r, uHasOrm);
-      vec3 totalLight = baseColor * kD * hemiLight * wallAO * materialAO;
+      float ambientVisibility = wallAO * creaseAO * materialAO;
+      vec3 totalLight = baseColor * kD * hemiLight * ambientVisibility;
       vec3 specAccum = vec3(0.0);
 
       // Real Instant/Polaroid Camera Flash burst illuminating the full 3D scene
@@ -185,10 +192,13 @@
         float rng = uLightRange[i];
         if (d < rng) {
           vec3 L = toL / max(d, 0.001);
+          float edgeFade = 1.0 - smoothstep(rng * 0.78, rng, d);
           float falloff = clamp(1.0 - d / rng, 0.0, 1.0);
-          float att = falloff * falloff / (1.0 + d * d * 0.018);
+          // Smooth inverse-distance attenuation avoids hard light cutoffs and harsh point-light edges.
+          float att = falloff * falloff * edgeFade / (1.0 + d * d * 0.018);
           float diff = max(dot(N, L), 0.0);
-          totalLight += baseColor * kD * uLightColor[i] * diff * att * 1.78 * wallAO;
+          float wrappedDiff = max((dot(N, L) + 0.18) / 1.18, 0.0);
+          totalLight += baseColor * kD * uLightColor[i] * mix(diff, wrappedDiff, 0.12) * att * 1.78 * ambientVisibility;
           vec3 H = normalize(L + V);
           specAccum += mix(uLightColor[i], uLightColor[i] * F0 * 1.9, metal) * pow(max(dot(N, H), 0.0), specPow) * att * specGain * 1.32;
         }
@@ -203,8 +213,11 @@
       vec3 fresCol = mix(mix(uFogColor, vec3(0.56, 0.76, 0.98), 0.45), baseColor, metal);
       col += fresCol * ndv4 * (1.0 - rough * 0.78) * (0.38 + puddleMask * 0.42);
 
-      // Atmospheric silhouette rim so props & Subject 09 cut sharply against dark corridors
-      col += (uFogColor * 1.45 + vec3(0.05, 0.08, 0.14)) * (ndv * ndv * ndv) * 0.22;
+      // Cinematic indirect rim and restrained cool bounce lift silhouettes without washing out blacks.
+      float rim = pow(ndv, 3.2);
+      vec3 cinematicRim = uFogColor * 1.22 + vec3(0.035, 0.060, 0.105);
+      col += cinematicRim * rim * 0.19;
+      col += baseColor * vec3(0.012, 0.018, 0.028) * (1.0 - rough) * rim * (0.25 + metal * 0.55);
 
       // Exponential squared depth fog
       float dist = length(vWorldPos - uCamPos);
