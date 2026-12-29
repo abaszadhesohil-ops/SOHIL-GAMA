@@ -379,7 +379,7 @@
     const ghostTrain = createGhostTrain(engine);
 
     // NPC: Retired station guard Mr. Karimi
-    addNPC(interactables, engine, 'karimi_ch3', 4.6, 0.2, -1.6, { coat: [0.18, 0.26, 0.38], hatColor: [0.12, 0.18, 0.28], accent: [0.88, 0.72, 0.26] });
+    addNPC(interactables, engine, 'karimi_ch3', 4.6, 0.2, -1.6, { style: 'guard', coat: [0.18, 0.26, 0.38], hatColor: [0.12, 0.18, 0.28], accent: [0.88, 0.72, 0.26] });
 
     // Storage crate & hiding lockers
     addStorageCrate(interactables, engine, colliders, 'stash_ch3', 5.4, 9.6);
@@ -638,7 +638,7 @@
     });
 
     // NPC: Reza the street mechanic standing beside stalled sedan
-    addNPC(interactables, engine, 'reza_ch2', 5.2, 10.6, -Math.PI * 0.65, { coat: [0.24, 0.34, 0.24], hatColor: [0.18, 0.22, 0.20], accent: [0.85, 0.56, 0.24] });
+    addNPC(interactables, engine, 'reza_ch2', 5.2, 10.6, -Math.PI * 0.65, { style: 'mechanic', coat: [0.24, 0.34, 0.24], hatColor: [0.18, 0.22, 0.20], accent: [0.85, 0.56, 0.24] });
 
     // Storage crate inside shop
     addStorageCrate(interactables, engine, colliders, 'stash_ch2', -10.8, 6.2);
