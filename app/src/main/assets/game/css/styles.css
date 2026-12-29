@@ -1213,3 +1213,305 @@ button:disabled {
 .ending-title { font-size: 32px; margin: 6px 0 8px; font-weight: 800; }
 .ending-text { font-size: 14px; line-height: 1.7; color: #dbe6f5; margin: 0 0 18px; }
 .ending-actions { display: flex; gap: 12px; justify-content: center; }
+
+/* Startup Safety / Headphones Warning & Credits Attribution */
+.warn-card { width: min(560px, 94vw); }
+.warn-items { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 4px; }
+.warn-item {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 10px 12px;
+  background: rgba(14, 20, 32, 0.80);
+  border: 1px solid rgba(110, 155, 210, 0.22);
+}
+.warn-item strong { display: block; font-size: 13px; color: #fff; margin-bottom: 2px; }
+.warn-item p { margin: 0; font-size: 11.5px; color: var(--text-dim); line-height: 1.5; }
+.warn-icon-badge {
+  width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; font-weight: 900; color: #fff;
+  background: rgba(77, 166, 255, 0.28); border: 1px solid var(--accent-blue);
+}
+.warn-icon-badge.warn-amber { background: rgba(238, 148, 50, 0.28); border-color: var(--accent-orange); }
+.warn-icon-badge.warn-green { background: rgba(49, 227, 132, 0.24); border-color: var(--accent-green); }
+.warn-footer { flex-wrap: wrap; }
+.credits-note {
+  margin-top: 12px; padding: 8px 10px; font-size: 11px; color: #9fb4cc;
+  background: rgba(14, 22, 34, 0.72); border-right: 2px solid var(--accent-blue);
+}
+
+/* Spatial Sound Cue Pill (Accessibility & Silent/Commute Play) */
+.sound-cue-box {
+  position: fixed;
+  top: 66px; right: 16px;
+  padding: 5px 12px;
+  background: rgba(18, 10, 10, 0.82);
+  border: 1px solid rgba(255, 86, 86, 0.45);
+  color: #ffc2c2;
+  font-size: 11px; font-weight: 700;
+  backdrop-filter: blur(4px);
+}
+
+/* Minimal Diegetic Stamina Bar (only shown while draining/recovering) */
+.stamina-wrap {
+  position: fixed;
+  left: 50%; bottom: 58px; transform: translateX(-50%);
+  width: min(190px, 40vw); height: 5px;
+  background: rgba(8, 12, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 99px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stamina-fill {
+  height: 100%; width: 100%;
+  background: linear-gradient(90deg, var(--accent-orange), var(--accent-amber));
+  transition: width 0.08s linear;
+}
+
+/* Compact Threat Proximity Waveform */
+.hud-threat {
+  position: fixed;
+  top: 62px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: flex-end; gap: 3px; height: 18px;
+  pointer-events: none;
+}
+.hud-threat i {
+  display: block; width: 3px; height: 5px; border-radius: 2px;
+  background: var(--accent-red);
+  box-shadow: 0 0 8px rgba(255, 56, 56, 0.65);
+  animation: threatPulse 0.65s ease-in-out infinite alternate;
+}
+.hud-threat i:nth-child(2) { animation-delay: 0.12s; }
+.hud-threat i:nth-child(3) { animation-delay: 0.24s; }
+.hud-threat i:nth-child(4) { animation-delay: 0.12s; }
+.hud-threat i:nth-child(5) { animation-delay: 0.0s; }
+@keyframes threatPulse {
+  from { height: 4px; opacity: 0.45; }
+  to { height: 16px; opacity: 1.0; }
+}
+
+/* Left-Handed Touch Layout Toggle */
+#hud.left-handed .joy-zone { left: auto; right: 22px; }
+#hud.left-handed .touch-actions { right: auto; left: 24px; }
+#hud.left-handed #look-zone { left: 0; right: 42%; }
+#hud.left-handed .hud-tools { left: auto; right: 16px; }
+
+/* Instant Camera Flash Burst & Door Peek Slit */
+#fx-camera-flash {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(242, 250, 255, 0.96), rgba(160, 218, 255, 0.85));
+  opacity: 0;
+  pointer-events: none;
+  z-index: 18;
+  transition: opacity 0.06s linear;
+}
+#fx-peek {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+  background: linear-gradient(90deg, rgba(2, 4, 8, 0.96) 0%, rgba(2, 4, 8, 0.92) 33%, rgba(0, 0, 0, 0.0) 41%, rgba(0, 0, 0, 0.0) 59%, rgba(2, 4, 8, 0.92) 67%, rgba(2, 4, 8, 0.96) 100%);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 76px;
+}
+#fx-peek span {
+  background: rgba(8, 14, 22, 0.88);
+  border: 1px solid var(--accent-amber);
+  color: var(--accent-amber);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 14px;
+  border-radius: 99px;
+}
+
+/* Sanity Meter inside Objective Card */
+.sanity-row {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: rgba(205, 224, 248, 0.85);
+}
+.sanity-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  display: block;
+}
+.sanity-track b {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #4da6ff, #80e5ff);
+  transition: width 0.25s ease;
+}
+.sanity-row em {
+  font-style: normal;
+  font-weight: 700;
+  min-width: 28px;
+  text-align: left;
+}
+
+/* Compact Tactical Tool Strip (Radio / Throw / Camera / Peek) */
+.hud-tools {
+  position: fixed;
+  top: 62px;
+  left: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: min(320px, 52vw);
+  pointer-events: auto;
+  z-index: 15;
+}
+.tool-btn {
+  min-height: 36px;
+  padding: 4px 10px;
+  background: rgba(8, 14, 24, 0.78);
+  backdrop-filter: blur(5px);
+  border: 1px solid rgba(110, 165, 225, 0.30);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.tool-btn:active { transform: scale(0.94); }
+.tool-btn.active {
+  border-color: var(--accent-amber);
+  background: rgba(238, 148, 50, 0.28);
+  color: #ffe3ad;
+}
+
+/* Diegetic Metro Paper Map, Audio Tapes & Achievements Modal */
+.panel-card.map-card {
+  width: min(680px, 95vw);
+  border-color: rgba(214, 174, 110, 0.42);
+}
+.map-frame {
+  border: 1px solid rgba(214, 174, 110, 0.45);
+  background: #171411;
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.75);
+  overflow: hidden;
+  border-radius: 3px;
+}
+.map-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  max-height: 320px;
+  cursor: crosshair;
+}
+.map-legend {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+.map-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.lg-player { background: #ffd166; }
+.lg-locker { background: #46c98e; border-radius: 1px !important; }
+.lg-npc { background: #6cc7ff; }
+.lg-anom { background: #ff5bd6; }
+.lg-pin { background: #ff3b3b; }
+
+.archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.archive-item {
+  padding: 10px 12px;
+  background: rgba(14, 20, 30, 0.84);
+  border: 1px solid rgba(110, 155, 210, 0.24);
+  border-right: 3px solid rgba(110, 155, 210, 0.4);
+  text-align: right;
+}
+.archive-item.unlocked {
+  border-right-color: var(--accent-amber);
+  background: rgba(34, 24, 14, 0.78);
+}
+.archive-item.locked {
+  opacity: 0.48;
+}
+.archive-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fff;
+}
+.archive-head small {
+  font-size: 10px;
+  color: var(--accent-amber);
+}
+.archive-item p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #cbd8e6;
+}
+
+/* Ending Rank Badge & Stats Summary */
+.end-rank-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 10px 0 14px;
+  flex-wrap: wrap;
+}
+.end-rank-badge {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  font-weight: 900;
+  color: #fff;
+  background: radial-gradient(circle, rgba(238, 148, 50, 0.9), rgba(140, 52, 16, 0.92));
+  border: 2px solid var(--accent-amber);
+  box-shadow: 0 0 26px rgba(238, 148, 50, 0.55);
+}
+.end-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(74px, 1fr));
+  gap: 6px;
+}
+.end-stat {
+  padding: 5px 8px;
+  background: rgba(12, 18, 28, 0.78);
+  border: 1px solid rgba(110, 165, 224, 0.26);
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.end-stat strong {
+  display: block;
+  font-size: 12.5px;
+  color: #fff;
+}
+

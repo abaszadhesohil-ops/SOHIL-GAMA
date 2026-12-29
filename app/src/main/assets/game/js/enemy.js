@@ -324,6 +324,16 @@
       }
     }
 
+    stun(seconds = 2.4) {
+      if (!this.active) return;
+      this.stunTimer = Math.max(this.stunTimer || 0, seconds);
+      this.curSpeed = 0;
+      if (this.state === AI_STATE.CHASE) {
+        this.state = AI_STATE.SEARCH;
+        this.stateTimer = 3.5;
+      }
+    }
+
     _moveToward(tx, tz, targetSpeed, dt, colliders) {
       const { angleDiff, resolveCircleAABB } = global.Math3D;
       const dx = tx - this.pos.x;
@@ -371,6 +381,14 @@
       const dx = player.x - this.pos.x;
       const dz = player.z - this.pos.z;
       const dist = Math.hypot(dx, dz);
+
+      if (this.stunTimer && this.stunTimer > 0) {
+        this.stunTimer = Math.max(0, this.stunTimer - dt);
+        this.curSpeed *= Math.max(0, 1 - dt * 10);
+        this.yaw += Math.sin(this.animTime * 22) * 0.06;
+        this._syncModel();
+        return { caught: false, distance: dist, state: 'STUNNED' };
+      }
 
       let seesPlayer = false;
       if (!player.hidden && dist < this.sightRange) {

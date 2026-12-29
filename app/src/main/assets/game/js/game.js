@@ -29,6 +29,23 @@
   let endCamTime = 0;
   let introTimeoutId = 0;
 
+  // Extended horror feature runtime state
+  let radioMode = 'off'; // off | sensor
+  let radioTimer = 0;
+  let radioBetrayTimer = 0;
+  let radioOverdriveCd = 0;
+  let flashBurst = 0;
+  let cameraCd = 0;
+  let isPeeking = false;
+  let peekDoor = null;
+  let hallucinationTimer = 18;
+  let ghostTrainTimer = 24;
+  let ghostShake = 0;
+  let activeThrownCans = []; // { mesh, vx, vy, vz, bounces, life }
+  let mapTab = 'blueprint';
+  let lastMapCtx = null;
+  let gpPrev = {};
+
   const BACKPACK_CAPACITY = 12;
 
   /* Detailed original inline SVG icons for every item (no emoji fallback!) */
@@ -82,9 +99,15 @@
     crouch: false, sprinting: false,
     hidden: false, moving: false,
     bobPhase: 0, stepDist: 0,
+    stamina: 100,
+    exhausted: false,
+    sanity: 100,
     surface: 'concrete',
     flashOn: true
   };
+
+  let soundCueTimer = 0;
+  let lastCueTime = 0;
 
   function setLoading(visible, pct, status, tip) {
     const el = $('screen-loading');
@@ -137,11 +160,300 @@
     fill.style.background = b > 45 ? '#2fe07d' : b > 20 ? '#e88b28' : '#ff3030';
   }
 
+  function updateSanityUI() {
+    const s = Math.round(Math.max(0, Math.min(100, player.sanity)));
+    const pct = $('sanity-pct');
+    const fill = $('sanity-fill');
+    if (pct) pct.textContent = `${s}%`;
+    if (fill) {
+      fill.style.width = `${s}%`;
+      fill.style.background = s > 60 ? 'linear-gradient(90deg, #4da6ff, #80e5ff)' : s > 35 ? 'linear-gradient(90deg, #ee9432, #ffcf75)' : '#ff3b3b';
+    }
+  }
+
+  function updateRadioUI() {
+    const btn = $('btn-radio');
+    if (!btn) return;
+    btn.classList.toggle('active', radioMode === 'sensor');
+    btn.textContent = radioMode === 'sensor' ? 'رادیو: روشن' : 'رادیو: خاموش';
+  }
+
+  function updateDecoyUI() {
+    const el = $('decoy-count');
+    if (el) el.textContent = String(saveData.decoys || 0);
+  }
+
+  function unlockAchievement(id) {
+    if (!window.GameFeatures) return;
+    if (!saveData.achievements) saveData.achievements = [];
+    if (saveData.achievements.includes(id)) return;
+    saveData.achievements.push(id);
+    window.SaveSystem.save(saveData);
+    const meta = window.GameFeatures.ACHIEVEMENTS.find(a => a.id === id);
+    if (sound && sound.playAchievement) sound.playAchievement();
+    showToast(`دستاورد آزاد شد: ${meta ? meta.title : id}`, 4.0);
+  }
+
+  function toggleRadio() {
+    sound.unlock();
+    if (radioMode === 'off') {
+      radioMode = 'sensor';
+      sound.playRadioStatic(0.42);
+      showToast('رادیو روشن شد — نزدیک‌شدن سوژه ۰۹ را با خش‌خش نشان می‌دهد.');
+    } else if (radioOverdriveCd <= 0 && enemy && enemy.active) {
+      radioMode = 'off';
+      radioOverdriveCd = 14;
+      sound.playRadioDecoy();
+      enemy.notifySound(player.x, player.z, 22);
+      showSoundCue('[پالس موج رادیویی پخش شد — توجه سوژه ۰۹ جلب شد!]', 2.8);
+      unlockAchievement('distraction_master');
+    } else {
+      radioMode = 'off';
+      sound.playClick();
+      showToast('رادیو خاموش شد.');
+    }
+    updateRadioUI();
+  }
+
+  function throwDecoy() {
+    if (mode !== 'playing' || player.hidden) return;
+    sound.unlock();
+    if ((saveData.decoys || 0) <= 0) {
+      sound.playLocked();
+      showToast('قوطی برای پرتاب باقی نمانده است.');
+      return;
+    }
+    saveData.decoys = Math.max(0, (saveData.decoys || 0) - 1);
+    if (!saveData.stats) saveData.stats = { playTimeSec: 0, timesHidden: 0, distractionsThrown: 0, photosTaken: 0, timesCaught: 0 };
+    saveData.stats.distractionsThrown = (saveData.stats.distractionsThrown || 0) + 1;
+    updateDecoyUI();
+    window.SaveSystem.save(saveData);
+
+    const fx = -Math.sin(player.yaw);
+    const fz = -Math.cos(player.yaw);
+    const mesh = engine.addMesh({
+      geo: 'cyl', tex: 'trainSteel',
+      pos: [player.x + fx * 0.5, player.y + 1.35, player.z + fz * 0.5],
+      scale: [0.11, 0.18, 0.11],
+      color: [0.85, 0.88, 0.92], emissive: [0.22, 0.16, 0.08],
+      roughness: 0.28, metallic: 0.92, keepVisible: true
+    });
+    activeThrownCans.push({
+      mesh, vx: fx * 9.2, vy: 3.1, vz: fz * 9.2, bounces: 0, life: 4.5, alerted: false
+    });
+    sound.playClick();
+    unlockAchievement('distraction_master');
+    showToast('قوطی فلزی پرتاب شد…');
+  }
+
+  function findNearbyClosedDoor() {
+    if (!level || !level.interactables) return null;
+    for (let i = 0; i < level.interactables.length; i++) {
+      const it = level.interactables[i];
+      if (it.type === 'door' && !it.open) {
+        if (Math.hypot(it.x - player.x, it.z - player.z) < 3.1) return it;
+      }
+    }
+    return null;
+  }
+
+  function togglePeek() {
+    if (mode !== 'playing') return;
+    if (isPeeking) {
+      isPeeking = false;
+      peekDoor = null;
+      if ($('fx-peek')) $('fx-peek').classList.add('hidden');
+      const pb = $('btn-peek');
+      if (pb) pb.classList.remove('active');
+      sound.playClick();
+      return;
+    }
+    const door = findNearbyClosedDoor();
+    if (!door) {
+      showToast('برای دید زدن نزدیک یک در بسته بایستید.');
+      return;
+    }
+    isPeeking = true;
+    peekDoor = door;
+    if ($('fx-peek')) $('fx-peek').classList.remove('hidden');
+    const pb = $('btn-peek');
+    if (pb) pb.classList.add('active');
+    if (sound.playDoorCreak) sound.playDoorCreak();
+  }
+
+  function snapCamera() {
+    if (mode !== 'playing' || cameraCd > 0) return;
+    sound.unlock();
+    if (saveData.battery < 4) {
+      sound.playLocked();
+      showToast('باتری برای فلاش دوربین کافی نیست!');
+      return;
+    }
+    saveData.battery = Math.max(0, saveData.battery - 4);
+    updateBatteryUI();
+    cameraCd = 1.6;
+    flashBurst = 1.0;
+    if (!saveData.stats) saveData.stats = { playTimeSec: 0, timesHidden: 0, distractionsThrown: 0, photosTaken: 0, timesCaught: 0 };
+    saveData.stats.photosTaken = (saveData.stats.photosTaken || 0) + 1;
+    if (sound.playCameraShutter) sound.playCameraShutter();
+    if (window.AndroidBridge && window.AndroidBridge.vibrate) window.AndroidBridge.vibrate(55);
+    if (!saveData.settings.comfortMode && $('fx-camera-flash')) {
+      $('fx-camera-flash').style.opacity = '0.9';
+    }
+
+    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+    let foundAny = false;
+    if (level && Array.isArray(level.anomalies)) {
+      if (!saveData.anomaliesFound) saveData.anomaliesFound = [];
+      level.anomalies.forEach((an) => {
+        const dx = an.x - player.x, dz = an.z - player.z;
+        const d = Math.hypot(dx, dz);
+        const dot = d > 0.1 ? (dx * fx + dz * fz) / d : 1;
+        if (d <= (an.r || 6.5) && dot > 0.35 && !an.revealed) {
+          an.revealed = true;
+          an.mesh._revealed = true;
+          if (!saveData.anomaliesFound.includes(an.id)) saveData.anomaliesFound.push(an.id);
+          player.sanity = Math.min(100, player.sanity + 12);
+          saveData.sanity = player.sanity;
+          updateSanityUI();
+          showToast(`سرنخ پنهان کشف شد: ${an.title}`, 3.8);
+          showSubtitle(an.note, 5.2);
+          unlockAchievement('first_discovery');
+          foundAny = true;
+        }
+      });
+    }
+
+    // Blinding flash briefly stuns Subject 09 if snapped close-up in front!
+    if (enemy && enemy.active && enemy.stun) {
+      const ex = enemy.pos.x - player.x, ez = enemy.pos.z - player.z;
+      const ed = Math.hypot(ex, ez);
+      const edot = ed > 0.1 ? (ex * fx + ez * fz) / ed : 1;
+      if (ed < 9.5 && edot > 0.45) {
+        enemy.stun(2.5);
+        showSoundCue('[نور فلاش سوژه ۰۹ را لحظه‌ای کور کرد!]', 2.6);
+        foundAny = true;
+      }
+    }
+
+    if (!foundAny) showToast('عکس ثبت شد — ناهنجاری جدیدی در کادر نبود.', 2.0);
+    window.SaveSystem.save(saveData);
+  }
+
+  function openMapModal(tab = 'blueprint') {
+    if (mode !== 'playing') return;
+    mode = 'paused';
+    mapTab = tab;
+    $('screen-map').classList.remove('hidden');
+    renderMapModal();
+  }
+
+  function renderMapModal() {
+    $('map-tab-blueprint').classList.toggle('active', mapTab === 'blueprint');
+    $('map-tab-tapes').classList.toggle('active', mapTab === 'tapes');
+    $('map-tab-ach').classList.toggle('active', mapTab === 'ach');
+    $('map-pane-blueprint').classList.toggle('hidden', mapTab !== 'blueprint');
+    $('map-pane-tapes').classList.toggle('hidden', mapTab !== 'tapes');
+    $('map-pane-ach').classList.toggle('hidden', mapTab !== 'ach');
+
+    if (mapTab === 'blueprint' && window.GameFeatures) {
+      lastMapCtx = window.GameFeatures.renderMapSvg($('map-svg'), currentChapter, player, level, saveData);
+      if (lastMapCtx) $('map-title').textContent = lastMapCtx.title;
+    } else if (mapTab === 'tapes' && window.GameFeatures) {
+      $('map-title').textContent = `نوارهای صوتی (${(saveData.tapesFound || []).length} / ${window.GameFeatures.TAPES.length})`;
+      const box = $('tapes-list');
+      box.innerHTML = '';
+      window.GameFeatures.TAPES.forEach((tp) => {
+        const has = (saveData.tapesFound || []).includes(tp.id);
+        const div = document.createElement('div');
+        div.className = 'archive-item ' + (has ? 'unlocked' : 'locked');
+        div.innerHTML = `<div class="archive-head"><span>${has ? tp.title : `نوار ۰${tp.ch} — پیدا نشده`}</span><small>${has ? tp.duration : 'قفل'}</small></div>
+          <p>${has ? `<strong>${tp.speaker}:</strong> ${tp.transcript}` : 'در طول این فصل به دنبال نوار کاست طلایی بگردید.'}</p>`;
+        box.appendChild(div);
+      });
+    } else if (mapTab === 'ach' && window.GameFeatures) {
+      $('map-title').textContent = `دستاوردها (${(saveData.achievements || []).length} / ${window.GameFeatures.ACHIEVEMENTS.length})`;
+      const box = $('ach-list');
+      box.innerHTML = '';
+      window.GameFeatures.ACHIEVEMENTS.forEach((ac) => {
+        const has = (saveData.achievements || []).includes(ac.id);
+        const div = document.createElement('div');
+        div.className = 'archive-item ' + (has ? 'unlocked' : 'locked');
+        div.innerHTML = `<div class="archive-head"><span>${ac.title}</span><small>${has ? 'باز شد' : 'قفل'}</small></div>
+          <p>${ac.desc}</p>`;
+        box.appendChild(div);
+      });
+    }
+  }
+
+  function pollGamepad(dt) {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+    const pads = navigator.getGamepads();
+    let gp = null;
+    for (let i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { gp = pads[i]; break; }
+    if (!gp) return;
+
+    const btn = (idx) => !!(gp.buttons[idx] && gp.buttons[idx].pressed);
+    const hit = (idx) => {
+      const p = btn(idx);
+      const fired = p && !gpPrev[idx];
+      gpPrev[idx] = p;
+      return fired;
+    };
+
+    if (hit(9) && (mode === 'playing' || !$('screen-pause').classList.contains('hidden'))) {
+      if (mode === 'playing') $('btn-pause').click();
+      else $('btn-resume').click();
+      return;
+    }
+    if (mode !== 'playing') return;
+
+    const dz = (v) => Math.abs(v) < 0.16 ? 0 : v;
+    const lx = dz(gp.axes[0] || 0);
+    const ly = dz(gp.axes[1] || 0);
+    const rx = dz(gp.axes[2] || 0);
+    const ry = dz(gp.axes[3] || 0);
+    if (lx !== 0 || ly !== 0) {
+      joy.dx = lx;
+      joy.dy = ly;
+    } else if (joy.id === null) {
+      joy.dx = 0;
+      joy.dy = 0;
+    }
+    if (rx !== 0 || ry !== 0) {
+      const sens = 2.4 * saveData.settings.sensitivity;
+      const ySign = saveData.settings.invertY ? 1 : -1;
+      player.yaw -= rx * sens * dt;
+      player.pitch = window.Math3D.clamp(player.pitch + ry * sens * ySign * dt, -1.05, 1.05);
+    }
+
+    if (hit(0)) handleInteract();
+    if (hit(1)) $('btn-crouch').click();
+    if (hit(2)) toggleRadio();
+    if (hit(3)) snapCamera();
+    if (hit(4)) $('btn-flash').click();
+    player.sprinting = btn(5) || !!keys.ShiftLeft;
+    if (hit(8)) openMapModal('blueprint');
+  }
+
+  function showSoundCue(msg, dur = 2.4) {
+    if (!saveData.settings.subtitles || !msg) return;
+    const el = $('sound-cue-box');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    soundCueTimer = dur;
+  }
+
   function syncSettingsUI() {
     const s = saveData.settings;
     $('set-quality').value = s.quality;
     $('set-sens').value = s.sensitivity;
     $('val-sens').textContent = s.sensitivity.toFixed(1);
+    $('set-bright').value = Math.round((s.brightness || 1.0) * 100);
+    $('val-bright').textContent = `${Math.round((s.brightness || 1.0) * 100)}%`;
+    $('set-fov').value = s.fov || 66;
+    $('val-fov').textContent = `${s.fov || 66}°`;
     $('set-master').value = Math.round(s.masterVol * 100);
     $('val-master').textContent = `${Math.round(s.masterVol * 100)}%`;
     $('set-amb').value = Math.round(s.ambVol * 100);
@@ -150,10 +462,17 @@
     $('val-sfx').textContent = `${Math.round(s.sfxVol * 100)}%`;
     $('set-mute').checked = s.muted;
     $('set-subs').checked = s.subtitles;
+    $('set-comfort').checked = !!s.comfortMode;
+    $('set-invert').checked = !!s.invertY;
+    $('set-left').checked = !!s.leftHanded;
     $('set-fps').checked = s.showFps;
     $('hud-fps').classList.toggle('hidden', !s.showFps);
+    $('hud').classList.toggle('left-handed', !!s.leftHanded);
     sound.setVolumes({ enabled: !s.muted, master: s.masterVol, ambience: s.ambVol, sfx: s.sfxVol });
-    if (engine) engine.setQuality(s.quality);
+    if (engine) {
+      engine.setQuality(s.quality);
+      if (engine.setBrightness) engine.setBrightness(s.brightness || 1.0);
+    }
   }
 
   // Lightweight drifting dust motes & warm embers for the photorealistic menu backdrop
@@ -268,9 +587,29 @@
     player.curFov = 66;
     player.crouch = false;
     player.hidden = false;
+    player.stamina = 100;
+    player.exhausted = false;
+    player.sanity = typeof saveData.sanity === 'number' ? saveData.sanity : 100;
+    if ((saveData.decoys || 0) < 3) saveData.decoys = 3;
+    radioMode = 'off';
+    radioOverdriveCd = 0;
+    isPeeking = false;
+    peekDoor = null;
+    flashBurst = 0;
+    cameraCd = 0;
+    activeThrownCans = [];
+    ghostTrainTimer = 24;
+    ghostShake = 0;
     hiddenInLocker = null;
     $('fx-hidden').classList.remove('active');
-    if (engine && engine.setFov) engine.setFov(66);
+    if ($('fx-peek')) $('fx-peek').classList.add('hidden');
+    if ($('fx-camera-flash')) $('fx-camera-flash').style.opacity = '0';
+    if ($('stamina-wrap')) $('stamina-wrap').classList.add('hidden');
+    if ($('hud-threat')) $('hud-threat').classList.add('hidden');
+    if ($('sound-cue-box')) $('sound-cue-box').classList.add('hidden');
+    if (engine && engine.setFov) engine.setFov(saveData.settings.fov || 66);
+    if (engine && engine.setSanity) engine.setSanity(player.sanity / 100);
+    if (engine && engine.setFlashBurst) engine.setFlashBurst(0);
 
     // Keep player out of colliders on spawn
     window.Math3D.resolveCircleAABB(player, 0.36, 1.7, level.colliders);
@@ -281,6 +620,9 @@
     $('hud-chapter').textContent = `فصل ${num} // ${meta.title}`;
     $('hud-objective').textContent = level.objective;
     updateBatteryUI();
+    updateSanityUI();
+    updateRadioUI();
+    updateDecoyUI();
 
     saveData.checkpoint = { x: player.x, y: player.y, z: player.z, yaw: player.yaw };
     window.SaveSystem.save(saveData);
@@ -341,10 +683,28 @@
       saveData.endingsUnlocked.push(endingId);
       window.SaveSystem.save(saveData);
     }
+    if ((saveData.stats && (saveData.stats.timesCaught || 0)) === 0) unlockAchievement('silent_ghost');
+    if (saveData.endingsUnlocked.includes('A') && saveData.endingsUnlocked.includes('B')) unlockAchievement('dual_endings');
+
+    if (window.GameFeatures) {
+      const r = window.GameFeatures.computeEndingRank(saveData);
+      if ($('end-rank')) $('end-rank').textContent = r.rank;
+      if ($('end-stats')) {
+        $('end-stats').innerHTML =
+          `<div class="end-stat"><span>زمان بازی</span><strong>${r.timeText}</strong></div>` +
+          `<div class="end-stat"><span>امتیاز</span><strong>${r.score}</strong></div>` +
+          `<div class="end-stat"><span>نوارها</span><strong>${r.tapes} / 5</strong></div>` +
+          `<div class="end-stat"><span>سرنخ دوربین</span><strong>${r.anoms} / 5</strong></div>` +
+          `<div class="end-stat"><span>پرتاب فریب</span><strong>${r.decoys}</strong></div>` +
+          `<div class="end-stat"><span>گرفتار شدن</span><strong>${r.caught}</strong></div>`;
+      }
+    }
+
     endCamTime = 0;
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
     $('fx-danger').style.opacity = 0;
     $('fx-hidden').classList.remove('active');
+    if ($('fx-peek')) $('fx-peek').classList.add('hidden');
 
     if (endingId === 'A') {
       mode = 'endingA';
@@ -567,6 +927,7 @@
     if (!saveData.npcsMet.includes(interactable.npcId)) {
       saveData.npcsMet.push(interactable.npcId);
       window.SaveSystem.save(saveData);
+      if (saveData.npcsMet.length >= 3) unlockAchievement('survivor_ally');
     }
     $('dlg-avatar').textContent = data.name.trim().charAt(0);
     $('dlg-name').textContent = data.name;
@@ -643,9 +1004,16 @@
       if (!player.hidden) {
         player.hidden = true;
         hiddenInLocker = p;
+        isPeeking = false;
+        if ($('fx-peek')) $('fx-peek').classList.add('hidden');
+        if (!saveData.stats) saveData.stats = { playTimeSec: 0, timesHidden: 0, distractionsThrown: 0, photosTaken: 0, timesCaught: 0 };
+        saveData.stats.timesHidden = (saveData.stats.timesHidden || 0) + 1;
+        window.SaveSystem.save(saveData);
         $('fx-hidden').classList.add('active');
         sound.playDoor(false);
-        showToast('درون کمد مخفی شدید. برای خروج دوباره «استفاده» را بزنید.');
+        showToast(radioMode === 'sensor'
+          ? 'هشدار: رادیو هنوز روشن است! خش‌خش آن ممکن است سوژه ۰۹ را لو بدهد!'
+          : 'درون کمد مخفی شدید. برای خروج دوباره «استفاده» را بزنید.');
       } else {
         player.hidden = false;
         player.x = hiddenInLocker.exitX;
@@ -701,10 +1069,33 @@
       return;
     }
 
+    if (p.type === 'tape') {
+      const info = window.GameFeatures && window.GameFeatures.getTapeById(p.tapeId);
+      if (!saveData.tapesFound) saveData.tapesFound = [];
+      if (!saveData.tapesFound.includes(p.tapeId)) {
+        saveData.tapesFound.push(p.tapeId);
+        window.SaveSystem.save(saveData);
+      }
+      if (p.propGroup && p.propGroup.setVisible) p.propGroup.setVisible(false);
+      if (p.light) p.light.enabled = false;
+      level.interactables = level.interactables.filter(x => x !== p);
+      sound.playPickup();
+      if (info) {
+        showToast(`نوار صوتی پیدا شد: ${info.title}`, 3.8);
+        showSubtitle(`${info.speaker}: ${info.transcript}`, 6.5);
+      }
+      if (saveData.tapesFound.length >= 3) unlockAchievement('truth_hunter');
+      return;
+    }
+
     if (p.type === 'coinbox') {
       if (sound.playCoinDrop) sound.playCoinDrop();
       if (window.AndroidBridge && window.AndroidBridge.vibrate) window.AndroidBridge.vibrate(35);
-      showToast('سکه داخل صندوق صدقه افتاد... صدقه دفع بلاست.', 3.4);
+      player.sanity = Math.min(100, player.sanity + 25);
+      saveData.sanity = player.sanity;
+      updateSanityUI();
+      window.SaveSystem.save(saveData);
+      showToast('سکه داخل صندوق صدقه افتاد... آرامش روان (+۲۵٪).', 3.4);
       showSubtitle('آراد: «صدقه رد بلاست... اما در این ایستگاه متروکه حتی دعا هم سنگین است.»', 4.6);
       return;
     }
@@ -833,6 +1224,23 @@
       sound.unlock(); sound.playClick();
       $('screen-credits').classList.remove('hidden');
     };
+    $('btn-open-privacy').onclick = () => {
+      sound.playClick();
+      $('screen-privacy').classList.remove('hidden');
+    };
+    $('btn-credits-privacy').onclick = () => {
+      sound.playClick();
+      $('screen-privacy').classList.remove('hidden');
+    };
+    $('warn-accept').onclick = () => {
+      sound.unlock();
+      sound.playClick();
+      if ($('warn-comfort').checked) saveData.settings.comfortMode = true;
+      saveData.warningSeen = true;
+      window.SaveSystem.save(saveData);
+      syncSettingsUI();
+      $('screen-warning').classList.add('hidden');
+    };
     document.querySelectorAll('[data-close]').forEach(btn => {
       btn.onclick = () => {
         sound.playClick();
@@ -843,11 +1251,16 @@
     // Settings Controls
     $('set-quality').onchange = (e) => { saveData.settings.quality = e.target.value; syncSettingsUI(); window.SaveSystem.save(saveData); };
     $('set-sens').oninput = (e) => { saveData.settings.sensitivity = +e.target.value; syncSettingsUI(); window.SaveSystem.save(saveData); };
+    $('set-bright').oninput = (e) => { saveData.settings.brightness = +e.target.value / 100; syncSettingsUI(); window.SaveSystem.save(saveData); };
+    $('set-fov').oninput = (e) => { saveData.settings.fov = +e.target.value; player.curFov = saveData.settings.fov; syncSettingsUI(); window.SaveSystem.save(saveData); };
     $('set-master').oninput = (e) => { saveData.settings.masterVol = +e.target.value / 100; syncSettingsUI(); window.SaveSystem.save(saveData); };
     $('set-amb').oninput = (e) => { saveData.settings.ambVol = +e.target.value / 100; syncSettingsUI(); window.SaveSystem.save(saveData); };
     $('set-sfx').oninput = (e) => { saveData.settings.sfxVol = +e.target.value / 100; syncSettingsUI(); window.SaveSystem.save(saveData); };
     $('set-mute').onchange = (e) => { saveData.settings.muted = e.target.checked; syncSettingsUI(); window.SaveSystem.save(saveData); };
     $('set-subs').onchange = (e) => { saveData.settings.subtitles = e.target.checked; syncSettingsUI(); window.SaveSystem.save(saveData); };
+    $('set-comfort').onchange = (e) => { saveData.settings.comfortMode = e.target.checked; syncSettingsUI(); window.SaveSystem.save(saveData); };
+    $('set-invert').onchange = (e) => { saveData.settings.invertY = e.target.checked; syncSettingsUI(); window.SaveSystem.save(saveData); };
+    $('set-left').onchange = (e) => { saveData.settings.leftHanded = e.target.checked; syncSettingsUI(); window.SaveSystem.save(saveData); };
     $('set-fps').onchange = (e) => { saveData.settings.showFps = e.target.checked; syncSettingsUI(); window.SaveSystem.save(saveData); };
     $('btn-reset-save').onclick = () => {
       saveData = window.SaveSystem.resetProgress(false);
@@ -905,10 +1318,13 @@
       } else if (selectedInvId === 'medkit') {
         const idx = saveData.inventory.indexOf('medkit');
         if (idx >= 0) saveData.inventory.splice(idx, 1);
+        player.sanity = Math.min(100, player.sanity + 45);
+        saveData.sanity = player.sanity;
+        updateSanityUI();
         $('fx-danger').style.opacity = 0;
         selectedInvId = 'flashlight';
         sound.playPickup();
-        $('inv-msg').textContent = 'کمک‌های اولیه استفاده شد. ضربان قلب آرام شد.';
+        $('inv-msg').textContent = 'کمک‌های اولیه استفاده شد. آرامش روان (+۴۵٪) بازگشت.';
         window.SaveSystem.save(saveData);
         renderInventory();
       }
@@ -953,6 +1369,42 @@
       sound.playClick();
       $('screen-note').classList.add('hidden');
       mode = 'playing';
+    };
+
+    $('btn-radio').onclick = toggleRadio;
+    $('btn-decoy').onclick = throwDecoy;
+    $('btn-camera').onclick = snapCamera;
+    $('btn-peek').onclick = togglePeek;
+    $('btn-map').onclick = () => { sound.playClick(); openMapModal('blueprint'); };
+    $('map-close').onclick = () => { sound.playClick(); $('screen-map').classList.add('hidden'); mode = 'playing'; };
+    ['map-tab-blueprint', 'map-tab-tapes', 'map-tab-ach'].forEach((tid) => {
+      $(tid).onclick = () => {
+        sound.playClick();
+        mapTab = $(tid).getAttribute('data-mtab');
+        renderMapModal();
+      };
+    });
+    $('map-clear-pins').onclick = () => {
+      sound.playClick();
+      if (!saveData.mapPins) saveData.mapPins = {};
+      saveData.mapPins[String(currentChapter)] = [];
+      window.SaveSystem.save(saveData);
+      renderMapModal();
+    };
+    $('map-svg').onclick = (e) => {
+      if (!lastMapCtx || mapTab !== 'blueprint') return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const sx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * lastMapCtx.W;
+      const sy = ((e.clientY - rect.top) / Math.max(1, rect.height)) * lastMapCtx.H;
+      const pt = lastMapCtx.toWorld(sx, sy);
+      if (!saveData.mapPins) saveData.mapPins = {};
+      const key = String(currentChapter);
+      if (!Array.isArray(saveData.mapPins[key])) saveData.mapPins[key] = [];
+      if (saveData.mapPins[key].length >= 12) saveData.mapPins[key].shift();
+      saveData.mapPins[key].push({ x: Number(pt.x.toFixed(2)), y: Number(pt.y.toFixed(2)) });
+      sound.playClick();
+      window.SaveSystem.save(saveData);
+      renderMapModal();
     };
 
     $('btn-pause').onclick = () => { sound.playClick(); mode = 'paused'; $('screen-pause').classList.remove('hidden'); };
@@ -1034,8 +1486,9 @@
         look.lx = t.clientX;
         look.ly = t.clientY;
         const sens = 0.0046 * saveData.settings.sensitivity;
+        const ySign = saveData.settings.invertY ? 1 : -1;
         player.yaw -= dx * sens;
-        player.pitch = window.Math3D.clamp(player.pitch - dy * sens, -1.05, 1.05);
+        player.pitch = window.Math3D.clamp(player.pitch + dy * sens * ySign, -1.05, 1.05);
       }
     }, { passive: true });
     const lookEnd = (e) => {
@@ -1051,8 +1504,15 @@
         if (e.code === 'KeyE') handleInteract();
         if (e.code === 'KeyF') $('btn-flash').click();
         if (e.code === 'KeyC') $('btn-crouch').click();
+        if (e.code === 'KeyR') toggleRadio();
+        if (e.code === 'KeyG') throwDecoy();
+        if (e.code === 'KeyV') snapCamera();
+        if (e.code === 'KeyQ') togglePeek();
+        if (e.code === 'KeyM') openMapModal('blueprint');
         if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); openInventory(); }
         if (e.code === 'Escape') $('btn-pause').click();
+      } else if (e.code === 'Escape' && !$('screen-map').classList.contains('hidden')) {
+        $('map-close').click();
       }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -1072,6 +1532,11 @@
         const sprintBtn = $('btn-sprint');
         if (sprintBtn) sprintBtn.classList.remove('active');
         Object.keys(keys).forEach((k) => { keys[k] = false; });
+        // Auto-pause active gameplay on app switch / phone call so player is never killed unfairly
+        if (mode === 'playing') {
+          mode = 'paused';
+          $('screen-pause').classList.remove('hidden');
+        }
         if (sound && sound.suspend) sound.suspend();
       } else {
         lastTime = performance.now();
@@ -1081,6 +1546,8 @@
 
     // Android native back-button handler
     window.onAndroidBack = () => {
+      if (!$('screen-warning').classList.contains('hidden')) { $('warn-accept').click(); return true; }
+      if (!$('screen-privacy').classList.contains('hidden')) { $('screen-privacy').classList.add('hidden'); return true; }
       if (!$('fx-cutscene').classList.contains('hidden')) { endCutscene(); return true; }
       if (!$('screen-examine').classList.contains('hidden')) { $('screen-examine').classList.add('hidden'); return true; }
       if (!$('screen-dialogue').classList.contains('hidden')) { closeDialogue(); return true; }
@@ -1090,6 +1557,8 @@
         mode = 'playing';
         return true;
       }
+      if (!$('screen-map').classList.contains('hidden')) { $('map-close').click(); return true; }
+      if (isPeeking) { togglePeek(); return true; }
       if (!$('screen-inv').classList.contains('hidden')) { $('screen-inv').classList.add('hidden'); mode = 'playing'; return true; }
       if (!$('screen-note').classList.contains('hidden')) { $('screen-note').classList.add('hidden'); mode = 'playing'; return true; }
       if (!$('screen-settings').classList.contains('hidden')) { $('screen-settings').classList.add('hidden'); return true; }
@@ -1123,6 +1592,10 @@
     if (toastTimer > 0) {
       toastTimer -= dt;
       if (toastTimer <= 0) $('toast-box').classList.add('hidden');
+    }
+    if (soundCueTimer > 0) {
+      soundCueTimer -= dt;
+      if (soundCueTimer <= 0) $('sound-cue-box').classList.add('hidden');
     }
 
     // Animated dust motes over photorealistic AAA menu key art (zero blocky cubes, low GPU draw)
@@ -1173,7 +1646,69 @@
     }
 
     // Active First-Person Gameplay
+    pollGamepad(dt);
     if (mode === 'playing') {
+      if (!saveData.stats) saveData.stats = { playTimeSec: 0, timesHidden: 0, distractionsThrown: 0, photosTaken: 0, timesCaught: 0 };
+      saveData.stats.playTimeSec = (saveData.stats.playTimeSec || 0) + dt;
+      if (cameraCd > 0) cameraCd = Math.max(0, cameraCd - dt);
+      if (radioOverdriveCd > 0) radioOverdriveCd = Math.max(0, radioOverdriveCd - dt);
+      if (flashBurst > 0) {
+        flashBurst = Math.max(0, flashBurst - dt * 2.4);
+        if (engine && engine.setFlashBurst) engine.setFlashBurst(flashBurst);
+        if ($('fx-camera-flash')) $('fx-camera-flash').style.opacity = saveData.settings.comfortMode ? '0' : (flashBurst * 0.85).toFixed(2);
+      }
+
+      // Thrown metallic decoy physics + clank sound + enemy sound lure
+      for (let i = activeThrownCans.length - 1; i >= 0; i--) {
+        const c = activeThrownCans[i];
+        c.life -= dt;
+        c.vy -= 14.5 * dt;
+        c.mesh.pos[0] += c.vx * dt;
+        c.mesh.pos[1] += c.vy * dt;
+        c.mesh.pos[2] += c.vz * dt;
+        c.mesh.rot[0] += dt * 7.5;
+        c.mesh.rot[2] += dt * 5.2;
+        if (c.mesh.pos[1] <= 0.1) {
+          c.mesh.pos[1] = 0.1;
+          c.vy = Math.abs(c.vy) * 0.42;
+          c.vx *= 0.62;
+          c.vz *= 0.62;
+          if (c.bounces < 2) {
+            c.bounces++;
+            const dxC = c.mesh.pos[0] - player.x, dzC = c.mesh.pos[2] - player.z;
+            const pan = Math.max(-1, Math.min(1, (dxC * Math.cos(player.yaw) - dzC * Math.sin(player.yaw)) / 8));
+            if (sound.playCanClank) sound.playCanClank(pan);
+            if (!c.alerted && enemy && enemy.active) {
+              c.alerted = true;
+              enemy.notifySound(c.mesh.pos[0], c.mesh.pos[2], 18);
+            }
+          }
+        }
+        if (c.life <= 0) {
+          c.mesh.visible = false;
+          activeThrownCans.splice(i, 1);
+        }
+      }
+
+      // Phantom Ghost Train event on Chapter 3 platform
+      if (level && level.ghostTrain) {
+        if (level.ghostTrain.active) {
+          level.ghostTrain.update(dt);
+          ghostShake = saveData.settings.comfortMode ? 0 : Math.max(0, 1 - Math.abs(level.ghostTrain.z - player.z) / 26) * 0.055;
+        } else {
+          ghostShake = 0;
+          ghostTrainTimer -= dt;
+          if (ghostTrainTimer <= 0) {
+            ghostTrainTimer = 58 + Math.random() * 24;
+            level.ghostTrain.trigger();
+            if (sound.playGhostTrainPass) sound.playGhostTrainPass();
+            showSoundCue('[صدای عبور قطار شبح از خط غربی!]', 3.8);
+          }
+        }
+      } else {
+        ghostShake = 0;
+      }
+
       let mx = joy.dx, mz = joy.dy;
       if (keys.KeyW || keys.ArrowUp) mz -= 1;
       if (keys.KeyS || keys.ArrowDown) mz += 1;
@@ -1181,8 +1716,31 @@
       if (keys.KeyD || keys.ArrowRight) mx += 1;
       const mlen = Math.hypot(mx, mz);
       if (mlen > 1) { mx /= mlen; mz /= mlen; }
+      if (isPeeking && mlen > 0.25) {
+        isPeeking = false; peekDoor = null;
+        if ($('fx-peek')) $('fx-peek').classList.add('hidden');
+        if ($('btn-peek')) $('btn-peek').classList.remove('active');
+      }
 
-      const isSprint = (player.sprinting || keys.ShiftLeft) && !player.crouch;
+      const wantsSprint = (player.sprinting || keys.ShiftLeft) && !player.crouch && !player.hidden;
+      const isSprint = wantsSprint && !player.exhausted && player.stamina > 2 && mlen > 0.12;
+      if (isSprint) {
+        player.stamina = Math.max(0, player.stamina - 24 * dt);
+        if (player.stamina <= 0.5) {
+          player.exhausted = true;
+          showSoundCue('[نفس‌نفس زدن — استقامت تمام شد]', 2.2);
+        }
+      } else {
+        player.stamina = Math.min(100, player.stamina + (player.moving ? 13 : 24) * dt);
+        if (player.exhausted && player.stamina >= 28) player.exhausted = false;
+      }
+      const stamWrap = $('stamina-wrap');
+      if (stamWrap) {
+        stamWrap.classList.toggle('hidden', player.stamina >= 99);
+        $('stamina-fill').style.width = `${Math.round(player.stamina)}%`;
+        $('stamina-fill').style.background = player.exhausted ? '#ff3838' : 'linear-gradient(90deg, #ee9432, #ffcf75)';
+      }
+
       const speed = player.hidden ? 0 : (player.crouch ? 2.1 : isSprint ? 5.2 : 3.45);
       const hasInput = mlen > 0.12 && !player.hidden;
 
@@ -1223,15 +1781,55 @@
         updateBatteryUI();
       }
 
-      // Enemy AI Update + Ambient Environmental Audio Events
+      // Enemy AI Update + Dual-Mode Radio + Sanity System + Spatial Cue Subtitles
       let chaseBoost = 0;
+      let sanityDrain = (!flashOn && !player.hidden) ? 1.45 : 0;
+      const threatEl = $('hud-threat');
       if (enemy && enemy.active) {
         const ai = enemy.update(dt, player, level.colliders, sound);
         sound.updateProximity(dt, ai.distance, ai.state === 'CHASE');
-        const dangerAlpha = ai.distance < 12 ? Math.min(0.85, (1 - ai.distance / 12) * (ai.state === 'CHASE' ? 1.0 : 0.55)) : 0;
+        if (ai.distance < 13) sanityDrain += (1 - ai.distance / 13) * (ai.state === 'CHASE' ? 6.5 : 2.2);
+
+        // Dual-mode static radio sensor & locker betrayal risk!
+        if (radioMode === 'sensor') {
+          radioTimer -= dt;
+          if (radioTimer <= 0) {
+            const prox = Math.max(0, Math.min(1, 1 - ai.distance / 22));
+            radioTimer = Math.max(0.28, 1.35 - prox * 0.98);
+            if (sound.playRadioStatic && (prox > 0.08 || player.sanity < 45)) {
+              sound.playRadioStatic(Math.max(prox, player.sanity < 40 ? 0.35 : 0.1));
+            }
+          }
+          if (player.hidden && ai.distance < 13) {
+            radioBetrayTimer += dt;
+            if (radioBetrayTimer > 2.4) {
+              radioBetrayTimer = 0;
+              enemy.notifySound(player.x, player.z, 16);
+              showSoundCue('[خش‌خش رادیو جای شما را لو می‌دهد!]', 2.4);
+            }
+          } else {
+            radioBetrayTimer = 0;
+          }
+        }
+
+        const dangerScale = saveData.settings.comfortMode ? 0.55 : 1.0;
+        const dangerAlpha = ai.distance < 12 ? Math.min(0.85, (1 - ai.distance / 12) * (ai.state === 'CHASE' ? 1.0 : 0.55)) * dangerScale : 0;
         $('fx-danger').style.opacity = dangerAlpha.toFixed(2);
-        if (ai.state === 'CHASE' && ai.distance < 11) chaseBoost = 3.2;
+        if (threatEl) threatEl.classList.toggle('hidden', ai.distance > 16);
+        if (ai.distance < 14 && elapsed - lastCueTime > 3.8) {
+          lastCueTime = elapsed;
+          const dxE = enemy.pos.x - player.x, dzE = enemy.pos.z - player.z;
+          const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+          const sideDot = dxE * rx + dzE * rz;
+          const dirTxt = Math.abs(sideDot) < 1.8 ? 'مقابل' : sideDot > 0 ? 'سمت راست' : 'سمت چپ';
+          showSoundCue(ai.state === 'CHASE'
+            ? `[هشدار: سوژه ۰۹ در حال تعقیب از ${dirTxt}!]`
+            : `[صدای قدم‌های فلزی از ${dirTxt}]`, 2.6);
+        }
+        if (ai.state === 'CHASE' && ai.distance < 11) chaseBoost = saveData.settings.comfortMode ? 1.0 : 3.2;
         if (ai.caught) {
+          saveData.stats.timesCaught = (saveData.stats.timesCaught || 0) + 1;
+          window.SaveSystem.save(saveData);
           mode = 'fail';
           $('hud').classList.add('hidden');
           $('screen-fail').classList.remove('hidden');
@@ -1241,10 +1839,39 @@
       } else {
         sound.updateProximity(dt, 999, false);
         $('fx-danger').style.opacity = 0;
+        if (threatEl) threatEl.classList.add('hidden');
+        if (radioMode === 'sensor') {
+          radioTimer -= dt;
+          if (radioTimer <= 0) {
+            radioTimer = 2.6;
+            if (sound.playRadioStatic && player.sanity < 50) sound.playRadioStatic(0.28);
+          }
+        }
       }
 
-      // Smooth dynamic FOV punch for sprint / horror chase
-      const targetFov = (isSprint && player.moving ? 71 : player.crouch ? 64 : 66) + chaseBoost;
+      // Sanity / Mental composure update + WebGL shader grading + auditory hallucinations
+      if (sanityDrain > 0) player.sanity = Math.max(0, player.sanity - sanityDrain * dt);
+      else player.sanity = Math.min(100, player.sanity + 0.55 * dt);
+      saveData.sanity = player.sanity;
+      updateSanityUI();
+      if (engine && engine.setSanity) engine.setSanity(player.sanity / 100);
+      if (player.sanity < 45) {
+        hallucinationTimer -= dt;
+        if (hallucinationTimer <= 0) {
+          hallucinationTimer = 14 + Math.random() * 14;
+          if (sound.playHallucination) sound.playHallucination();
+          showSubtitle('«صدایی از پشت سر زمزمه می‌کند: ساعت هنوز ۰۳:۱۷ است…»', 3.4);
+        }
+      }
+
+      // Contextual Door Peeking button visibility
+      const peekBtn = $('btn-peek');
+      if (peekBtn) peekBtn.classList.toggle('hidden', !isPeeking && !findNearbyClosedDoor());
+
+      // Smooth dynamic FOV punch respecting user baseline FOV setting, peek & comfort mode
+      const baseFov = saveData.settings.fov || 66;
+      const fovOffset = (isPeeking ? -12 : 0) + (saveData.settings.comfortMode ? 0 : (isSprint && player.moving ? 5 : player.crouch ? -2 : 0) + chaseBoost);
+      const targetFov = baseFov + fovOffset;
       player.curFov += (targetFov - player.curFov) * Math.min(1, dt * 6.5);
       if (engine && engine.setFov) engine.setFov(player.curFov);
 
@@ -1258,17 +1885,22 @@
       }
     }
 
-    // Smooth camera crouch transition & natural breathing/head-bob
+    // Smooth camera crouch transition, peek lean, ghost train rumble & natural breathing/head-bob
     const targetEye = player.crouch ? 1.04 : 1.62;
     player.eyeH += (targetEye - player.eyeH) * Math.min(1, dt * 9.5);
-    const eyeH = player.eyeH + (player.moving ? Math.sin(player.bobPhase) * 0.042 : Math.sin(elapsed * 1.4) * 0.01);
+    const bobAmp = saveData.settings.comfortMode ? 0.012 : 0.042;
+    const eyeH = player.eyeH + (player.moving ? Math.sin(player.bobPhase) * bobAmp : Math.sin(elapsed * 1.4) * 0.01);
     const cp = Math.cos(player.pitch);
     const fx = -Math.sin(player.yaw) * cp;
     const fy = Math.sin(player.pitch);
     const fz = -Math.cos(player.yaw) * cp;
 
-    const cam = { x: player.x, y: player.y + eyeH, z: player.z, fx, fy, fz };
-    const lowFlicker = (saveData.battery < 18 && Math.sin(elapsed * 29) > 0.7) ? 0.25 : 1.0;
+    const shakeX = ghostShake > 0 ? Math.sin(elapsed * 48) * ghostShake : 0;
+    const shakeY = ghostShake > 0 ? Math.cos(elapsed * 54) * ghostShake * 0.6 : 0;
+    const leanX = isPeeking && peekDoor ? (peekDoor.x - player.x) * 0.16 : 0;
+    const leanZ = isPeeking && peekDoor ? (peekDoor.z - player.z) * 0.16 : 0;
+    const cam = { x: player.x + shakeX + leanX, y: player.y + eyeH + shakeY, z: player.z + leanZ, fx, fy, fz };
+    const lowFlicker = (!saveData.settings.comfortMode && saveData.battery < 18 && Math.sin(elapsed * 29) > 0.7) ? 0.25 : 1.0;
     const beamPow = flashLevel === 3 ? 1.55 : flashLevel === 2 ? 1.15 : 0.75;
     engine.render(elapsed, dt, cam, {
       x: cam.x, y: cam.y - 0.1, z: cam.z,
@@ -1315,7 +1947,13 @@
 
         setTimeout(() => {
           setLoading(true, 100, 'خوش آمدید');
-          setTimeout(() => setLoading(false), 320);
+          setTimeout(() => {
+            setLoading(false);
+            if (!saveData.warningSeen) {
+              $('warn-comfort').checked = !!saveData.settings.comfortMode;
+              $('screen-warning').classList.remove('hidden');
+            }
+          }, 320);
         }, 200);
       }, 140);
     }, 100);

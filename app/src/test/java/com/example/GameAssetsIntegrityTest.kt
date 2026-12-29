@@ -139,6 +139,42 @@ class GameAssetsIntegrityTest {
     assertTrue(game.contains("getItemSvg"))
     assertTrue(game.contains("collectedPickups"))
     assertTrue(game.contains("startCutscene"))
+    assertTrue(game.contains("showSoundCue"))
+    assertTrue(game.contains("player.stamina"))
+    assertTrue(game.contains("enemy.pos.x"))
+    assertTrue(engine.contains("uBrightness"))
+    assertTrue(engine.contains("setBrightness"))
+    assertTrue(save.contains("comfortMode"))
+    assertTrue(save.contains("leftHanded"))
+    assertTrue(save.contains("invertY"))
+    assertTrue(save.contains("warningSeen"))
+    val html = File(root, "index.html").readText()
+    val features = File(jsDir, "features.js").readText()
+    assertTrue(html.contains("id=\"screen-warning\""))
+    assertTrue(html.contains("id=\"screen-privacy\""))
+    assertTrue(html.contains("id=\"hud-threat\""))
+    assertTrue(html.contains("id=\"stamina-wrap\""))
+    assertTrue(html.contains("id=\"screen-map\""))
+    assertTrue(html.contains("id=\"end-rank\""))
+    assertTrue(html.contains("id=\"btn-radio\""))
+    assertTrue(html.contains("id=\"btn-camera\""))
+    assertTrue(html.contains("id=\"btn-decoy\""))
+    assertTrue(engine.contains("MAX_LIGHTS = 16"))
+    assertTrue(engine.contains("uSanity"))
+    assertTrue(engine.contains("uFlashBurst"))
+    assertTrue(audio.contains("playRadioStatic"))
+    assertTrue(audio.contains("playCanClank"))
+    assertTrue(audio.contains("playCameraShutter"))
+    assertTrue(audio.contains("playGhostTrainPass"))
+    assertTrue(features.contains("ACHIEVEMENTS"))
+    assertTrue(features.contains("ANOMALIES"))
+    assertTrue(features.contains("TAPES"))
+    assertTrue(features.contains("computeEndingRank"))
+    assertTrue(features.contains("renderMapSvg"))
+    assertTrue(game.contains("getGamepads"))
+    assertTrue(game.contains("throwDecoy"))
+    assertTrue(game.contains("snapCamera"))
+    assertTrue(levels.contains("ghostTrain"))
 
     // Verify all 6 chapter builders and both endings are intact
     listOf(
@@ -170,6 +206,7 @@ class GameAssetsIntegrityTest {
       "js/enemy.js",
       "js/props.js",
       "js/npc.js",
+      "js/features.js",
       "js/levels.js",
       "js/puzzles.js",
       "js/game.js"

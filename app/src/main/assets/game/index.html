@@ -13,6 +13,8 @@
   <div id="fx-vignette"></div>
   <div id="fx-scanlines"></div>
   <div id="fx-danger"></div>
+  <div id="fx-camera-flash"></div>
+  <div id="fx-peek" class="hidden"><span>در حال دید زدن از شکاف در…</span></div>
   <div id="fx-hidden"><span>مخفی شده‌اید — آرام نفس بکشید</span></div>
   <div id="fx-cutscene" class="cutscene-overlay hidden" dir="rtl">
     <div class="cs-bar cs-bar-top"></div>
@@ -87,6 +89,41 @@
     </div>
   </section>
 
+  <!-- هشدار اولیه (هدفون و ایمنی نور/صدا — مطابق استاندارد بازی‌های ترسناک گوگل پلی) -->
+  <section id="screen-warning" class="screen modal-bg hidden">
+    <div class="panel-card warn-card">
+      <div class="puzzle-kicker danger">هشدار ایمنی و تجربه بهتر</div>
+      <h2 class="puzzle-title">پیش از شروع بازی</h2>
+      <div class="warn-items">
+        <div class="warn-item">
+          <div class="warn-icon-badge" aria-hidden="true">♪</div>
+          <div>
+            <strong>استفاده از هدفون توصیه می‌شود</strong>
+            <p>برای تشخیص جهت صدای قدم‌های «سوژه ۰۹» و فضاسازی سه‌بعدی استریو، با هدفون بازی کنید.</p>
+          </div>
+        </div>
+        <div class="warn-item">
+          <div class="warn-icon-badge warn-amber" aria-hidden="true">!</div>
+          <div>
+            <strong>هشدار نورهای چشمک‌زن و ترس</strong>
+            <p>این بازی شامل نورپردازی تاریک، افکت چشمک‌زن و صحنه‌های تنش‌زا است. می‌توانید «حالت آسایش چشم» را در تنظیمات فعال کنید.</p>
+          </div>
+        </div>
+        <div class="warn-item">
+          <div class="warn-icon-badge warn-green" aria-hidden="true">✓</div>
+          <div>
+            <strong>حریم خصوصی و ذخیره محلی</strong>
+            <p>این بازی هیچ حساب کاربری یا ارسال داده ندارد؛ پیشرفت شما تنها روی حافظه داخلی دستگاه ذخیره می‌شود.</p>
+          </div>
+        </div>
+      </div>
+      <div class="puzzle-footer warn-footer">
+        <label class="toggle-chip"><input type="checkbox" id="warn-comfort" /> فعال‌سازی حالت آسایش چشم</label>
+        <button class="btn-primary small" id="warn-accept">متوجه شدم و ادامه</button>
+      </div>
+    </div>
+  </section>
+
   <!-- انتخاب فصل -->
   <section id="screen-chapters" class="screen modal-bg hidden">
     <div class="panel-card wide">
@@ -119,11 +156,20 @@
             <option value="MEDIUM">متوسط (پیشنهادی ۴ گیگ رم)</option>
             <option value="HIGH">بالا (وضوح ۱۰۲۴px)</option>
             <option value="ULTRA">فوق‌بالا (اولترا)</option>
+            <option value="CINEMATIC">سینمایی (حداکثر موتور)</option>
           </select>
         </div>
         <div class="setting-row">
           <label>حساسیت دوربین <span id="val-sens">1.0</span></label>
           <input type="range" id="set-sens" min="0.4" max="2.2" step="0.1" value="1.0" />
+        </div>
+        <div class="setting-row">
+          <label>روشنایی و گاما (مناسب نور روز) <span id="val-bright">100%</span></label>
+          <input type="range" id="set-bright" min="70" max="150" step="5" value="100" />
+        </div>
+        <div class="setting-row">
+          <label>میدان دید دوربین (FOV) <span id="val-fov">66°</span></label>
+          <input type="range" id="set-fov" min="60" max="82" step="2" value="66" />
         </div>
         <div class="setting-row">
           <label>صدای اصلی <span id="val-master">85%</span></label>
@@ -139,13 +185,38 @@
         </div>
         <div class="setting-toggles">
           <label class="toggle-chip"><input type="checkbox" id="set-mute" /> بی‌صدا</label>
-          <label class="toggle-chip"><input type="checkbox" id="set-subs" checked /> زیرنویس و دیالوگ</label>
+          <label class="toggle-chip"><input type="checkbox" id="set-subs" checked /> زیرنویس و هشدار صوتی</label>
+          <label class="toggle-chip"><input type="checkbox" id="set-comfort" /> کاهش لرزش و چشمک</label>
+          <label class="toggle-chip"><input type="checkbox" id="set-invert" /> معکوس محور عمودی</label>
+          <label class="toggle-chip"><input type="checkbox" id="set-left" /> چیدمان چپ‌دست</label>
           <label class="toggle-chip"><input type="checkbox" id="set-fps" /> نمایش FPS</label>
         </div>
       </div>
       <div class="puzzle-footer">
         <button class="btn-secondary small" id="btn-reset-save">پاک کردن ذخیره</button>
+        <button class="btn-secondary small" id="btn-open-privacy">حریم خصوصی</button>
         <button class="btn-primary small" data-close="screen-settings">تأیید</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- حریم خصوصی (مناسب بررسی گوگل پلی) -->
+  <section id="screen-privacy" class="screen modal-bg hidden">
+    <div class="panel-card">
+      <div class="puzzle-header">
+        <div>
+          <div class="puzzle-kicker">شفافیت و ایمنی داده‌ها</div>
+          <h2 class="puzzle-title">حریم خصوصی</h2>
+        </div>
+        <button class="icon-btn" data-close="screen-privacy">✕</button>
+      </div>
+      <div class="credits-body">
+        <p><strong>عدم جمع‌آوری داده:</strong> بازی «آخرین ایستگاه» هیچ اطلاعات شخصی، موقعیت مکانی، ایمیل یا شناسه تبلیغاتی جمع‌آوری یا ارسال نمی‌کند.</p>
+        <p><strong>ذخیره محلی:</strong> پیشرفت فصل‌ها، موجودی کوله‌پشتی و تنظیمات شما صرفاً در حافظه محلی دستگاه ذخیره می‌شوند و با گزینه «پاک کردن ذخیره» در تنظیمات یا حذف برنامه پاک می‌شوند.</p>
+        <p><strong>مجوزهای اندروید:</strong> این نسخه تنها از مجوز لرزش (VIBRATE) برای بازخورد لمسی در لحظات هشدار و تعامل استفاده می‌کند.</p>
+      </div>
+      <div class="puzzle-footer">
+        <button class="btn-primary small" data-close="screen-privacy">بستن</button>
       </div>
     </div>
   </section>
@@ -166,6 +237,11 @@
         <p>موتور گرافیکی: WebGL اختصاصی با ۴۵ تکسچر رویه‌ای PBR، نگاشت نرمال (Normal Mapping)، سایه تماسی، مدل‌های چندبخشی واقعی و هیولای «سوژه ۰۹».</p>
         <p>فضاسازی ایرانی: کاشی‌کاری لعابی مترو، خیابان بارانی و سوپرمارکت شبانه سپهر، صندوق صدقه تعاملی، نقشه متروی تهران و کیوسک شارژ بلیت.</p>
         <p>سیستم صوتی: سنتز استریو سه‌بعدی با ریورب تونل، صدای باران و باد، گام‌های فلزی جهت‌دار سوژه ۰۹ و ضربان قلب پویا.</p>
+        <p class="credits-note">یادداشت منابع سه‌بعدی (آماده جایگزینی با فایل‌های GLB): در صورت افزودن مدل‌های CC BY 4.0 معرفی‌شده در پوشه models، اعتبار سازندگان (shloutto · Lagst · Alex Krush) طبق مجوز حفظ خواهد شد. در نسخه فعلی همه مدل‌ها به‌صورت رویه‌ای داخل موتور ساخته شده‌اند.</p>
+      </div>
+      <div class="puzzle-footer">
+        <button class="btn-secondary small" id="btn-credits-privacy">حریم خصوصی</button>
+        <button class="btn-primary small" data-close="screen-credits">بستن</button>
       </div>
     </div>
   </section>
@@ -176,6 +252,7 @@
       <div class="hud-right">
         <div id="hud-fps" class="fps-chip hidden">60 FPS</div>
         <button class="hud-chip" id="btn-pause" title="توقف">توقف</button>
+        <button class="hud-chip" id="btn-map" title="نقشه و نوارها">نقشه</button>
         <button class="hud-chip" id="btn-inv" title="موجودی">کیف</button>
         <button class="hud-chip" id="btn-beam" title="قدرت نور">متوسط</button>
         <button class="hud-chip" id="btn-flash" title="چراغ‌قوه">
@@ -187,7 +264,19 @@
       <div class="hud-objective" dir="rtl">
         <div class="obj-kicker" id="hud-chapter">فصل ۱ // آخرین قطار</div>
         <div class="obj-text" id="hud-objective">داخل قطار را بررسی کنید.</div>
+        <div class="sanity-row" aria-label="آرامش روان">
+          <span>روان</span>
+          <i class="sanity-track"><b id="sanity-fill"></b></i>
+          <em id="sanity-pct">100%</em>
+        </div>
       </div>
+    </div>
+
+    <div class="hud-tools" dir="rtl">
+      <button class="tool-btn" id="btn-radio" title="رادیو (R)">رادیو: خاموش</button>
+      <button class="tool-btn" id="btn-decoy" title="پرتاب قوطی (G)">پرتاب (<span id="decoy-count">3</span>)</button>
+      <button class="tool-btn" id="btn-camera" title="دوربین فوری (V)">دوربین</button>
+      <button class="tool-btn hidden" id="btn-peek" title="دید زدن از در (Q)">دید زدن</button>
     </div>
 
     <div id="reticle"></div>
@@ -197,7 +286,18 @@
     </button>
 
     <div id="subtitle-box" class="subtitle-box hidden" dir="rtl"></div>
+    <div id="sound-cue-box" class="sound-cue-box hidden" dir="rtl"></div>
     <div id="toast-box" class="toast-box hidden" dir="rtl"></div>
+
+    <!-- نشانگر استقامت دویدن (فقط هنگام کاهش نمایش داده می‌شود) -->
+    <div id="stamina-wrap" class="stamina-wrap hidden" aria-label="استقامت">
+      <div id="stamina-fill" class="stamina-fill"></div>
+    </div>
+
+    <!-- نشانگر موج صوتی خطر (کمکی برای بازی بدون صدا و تنش نزدیک‌شدن هیولا) -->
+    <div id="hud-threat" class="hud-threat hidden" aria-label="هشدار نزدیکی خطر">
+      <i></i><i></i><i></i><i></i><i></i>
+    </div>
 
     <!-- ناحیه چرخش دوربین (سمت راست) -->
     <div id="look-zone"></div>
@@ -336,6 +436,46 @@
   <!-- صفحه معماها -->
   <section id="screen-puzzle" class="screen modal-bg hidden"></section>
 
+  <!-- نقشه کاغذی ایستگاه، نوارهای صوتی و دستاوردها -->
+  <section id="screen-map" class="screen modal-bg hidden">
+    <div class="panel-card map-card">
+      <div class="puzzle-header">
+        <div>
+          <div class="puzzle-kicker" id="map-kicker">نقشه ایستگاه صفر</div>
+          <h2 class="puzzle-title" id="map-title">نقشه و آرشیو</h2>
+        </div>
+        <button class="icon-btn" id="map-close" aria-label="بستن نقشه">✕</button>
+      </div>
+      <div class="inv-tabs" role="tablist">
+        <button class="inv-tab active" id="map-tab-blueprint" data-mtab="blueprint">نقشه</button>
+        <button class="inv-tab" id="map-tab-tapes" data-mtab="tapes">نوارها</button>
+        <button class="inv-tab" id="map-tab-ach" data-mtab="ach">دستاوردها</button>
+      </div>
+      <div id="map-pane-blueprint">
+        <div class="map-frame">
+          <svg id="map-svg" class="map-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+        <div class="map-legend">
+          <span><i class="lg-player"></i> شما</span>
+          <span><i class="lg-locker"></i> کمد</span>
+          <span><i class="lg-npc"></i> شخصیت</span>
+          <span><i class="lg-anom"></i> ناهنجاری</span>
+          <span><i class="lg-pin"></i> پین شما</span>
+        </div>
+        <div class="puzzle-footer">
+          <span class="puzzle-hint">برای گذاشتن پین، روی نقشه ضربه بزنید.</span>
+          <button class="btn-secondary small" id="map-clear-pins">پاک کردن پین‌ها</button>
+        </div>
+      </div>
+      <div id="map-pane-tapes" class="hidden">
+        <div id="tapes-list" class="archive-list"></div>
+      </div>
+      <div id="map-pane-ach" class="hidden">
+        <div id="ach-list" class="archive-list"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- منوی توقف -->
   <section id="screen-pause" class="screen modal-bg hidden">
     <div class="panel-card pause-card">
@@ -368,6 +508,10 @@
     <div class="ending-card">
       <div class="ending-kicker" id="end-kicker">پایان اول</div>
       <h2 class="ending-title" id="end-title">فرار از ایستگاه</h2>
+      <div class="end-rank-row">
+        <div id="end-rank" class="end-rank-badge">A</div>
+        <div id="end-stats" class="end-stats-grid"></div>
+      </div>
       <p class="ending-text" id="end-text"></p>
       <div class="ending-actions">
         <button class="btn-primary small" id="end-menu-btn">منوی اصلی</button>
@@ -385,6 +529,7 @@
   <script src="js/enemy.js"></script>
   <script src="js/props.js"></script>
   <script src="js/npc.js"></script>
+  <script src="js/features.js"></script>
   <script src="js/levels.js"></script>
   <script src="js/puzzles.js"></script>
   <script src="js/game.js"></script>

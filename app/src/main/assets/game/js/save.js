@@ -21,17 +21,36 @@
     dialogFlags: {},
     cutscenesSeen: [],
     battery: 100,
+    sanity: 100,
+    decoys: 3,
+    anomaliesFound: [],
+    tapesFound: [],
+    achievements: [],
+    mapPins: {},
+    stats: {
+      playTimeSec: 0,
+      timesHidden: 0,
+      distractionsThrown: 0,
+      photosTaken: 0,
+      timesCaught: 0
+    },
     endingsUnlocked: [],
     settings: {
       quality: 'MEDIUM',
       sensitivity: 1.0,
+      brightness: 1.0,
+      fov: 66,
       masterVol: 0.85,
       ambVol: 0.7,
       sfxVol: 0.9,
       muted: false,
       subtitles: true,
-      showFps: false
+      showFps: false,
+      invertY: false,
+      leftHanded: false,
+      comfortMode: false
     },
+    warningSeen: false,
     updatedAt: 0
   };
 
@@ -77,17 +96,48 @@
     if (typeof raw.battery === 'number' && isFinite(raw.battery)) {
       out.battery = Math.max(0, Math.min(100, raw.battery));
     }
+    if (typeof raw.sanity === 'number' && isFinite(raw.sanity)) {
+      out.sanity = Math.max(0, Math.min(100, raw.sanity));
+    }
+    if (typeof raw.decoys === 'number' && isFinite(raw.decoys)) {
+      out.decoys = Math.max(0, Math.min(9, Math.floor(raw.decoys)));
+    }
+    if (Array.isArray(raw.anomaliesFound)) out.anomaliesFound = Array.from(new Set(raw.anomaliesFound.filter(x => typeof x === 'string')));
+    if (Array.isArray(raw.tapesFound)) out.tapesFound = Array.from(new Set(raw.tapesFound.filter(x => typeof x === 'string')));
+    if (Array.isArray(raw.achievements)) out.achievements = Array.from(new Set(raw.achievements.filter(x => typeof x === 'string')));
+    if (raw.mapPins && typeof raw.mapPins === 'object') {
+      const cleanPins = {};
+      Object.keys(raw.mapPins).forEach((ch) => {
+        if (Array.isArray(raw.mapPins[ch])) {
+          cleanPins[ch] = raw.mapPins[ch]
+            .filter(p => p && typeof p.x === 'number' && typeof p.y === 'number')
+            .slice(0, 12);
+        }
+      });
+      out.mapPins = cleanPins;
+    }
+    if (raw.stats && typeof raw.stats === 'object') {
+      ['playTimeSec', 'timesHidden', 'distractionsThrown', 'photosTaken', 'timesCaught'].forEach((k) => {
+        if (typeof raw.stats[k] === 'number' && isFinite(raw.stats[k]) && raw.stats[k] >= 0) out.stats[k] = raw.stats[k];
+      });
+    }
     if (raw.settings && typeof raw.settings === 'object') {
       const s = raw.settings;
       if (['LOW', 'MEDIUM', 'HIGH', 'ULTRA', 'CINEMATIC'].includes(s.quality)) out.settings.quality = s.quality;
       if (typeof s.sensitivity === 'number') out.settings.sensitivity = Math.max(0.3, Math.min(2.5, s.sensitivity));
+      if (typeof s.brightness === 'number') out.settings.brightness = Math.max(0.65, Math.min(1.55, s.brightness));
+      if (typeof s.fov === 'number') out.settings.fov = Math.max(58, Math.min(84, Math.round(s.fov)));
       if (typeof s.masterVol === 'number') out.settings.masterVol = Math.max(0, Math.min(1, s.masterVol));
       if (typeof s.ambVol === 'number') out.settings.ambVol = Math.max(0, Math.min(1, s.ambVol));
       if (typeof s.sfxVol === 'number') out.settings.sfxVol = Math.max(0, Math.min(1, s.sfxVol));
       if (typeof s.muted === 'boolean') out.settings.muted = s.muted;
       if (typeof s.subtitles === 'boolean') out.settings.subtitles = s.subtitles;
       if (typeof s.showFps === 'boolean') out.settings.showFps = s.showFps;
+      if (typeof s.invertY === 'boolean') out.settings.invertY = s.invertY;
+      if (typeof s.leftHanded === 'boolean') out.settings.leftHanded = s.leftHanded;
+      if (typeof s.comfortMode === 'boolean') out.settings.comfortMode = s.comfortMode;
     }
+    if (typeof raw.warningSeen === 'boolean') out.warningSeen = raw.warningSeen;
     out.updatedAt = typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now();
     return out;
   }

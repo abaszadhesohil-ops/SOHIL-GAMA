@@ -142,6 +142,15 @@
       ], true);
     }
 
+    if (itemId === 'tape') {
+      return createPropGroup(engine, x, y, z, [
+        { p: [0, 0.065, 0], s: [0.30, 0.036, 0.20], mat: { geo: 'box', tex: 'trainSteel', color: [0.16, 0.18, 0.22], roughness: 0.34, metallic: 0.38 } },
+        { p: [0, 0.086, -0.02], s: [0.25, 0.008, 0.10], mat: { geo: 'box', tex: 'notePaper', color: [0.95, 0.72, 0.32], emissive: [0.22, 0.14, 0.04] } },
+        { p: [-0.065, 0.088, 0.038], s: [0.056, 0.014, 0.056], mat: { geo: 'cyl', ...chrome } },
+        { p: [0.065, 0.088, 0.038], s: [0.056, 0.014, 0.056], mat: { geo: 'cyl', ...chrome } }
+      ], true);
+    }
+
     // Documents / notes / dossiers / photo
     return createPropGroup(engine, x, y, z, [
       { p: [0, 0.04, 0], s: [0.30, 0.016, 0.38], mat: { geo: 'box', tex: 'woodCounter', color: [0.78, 0.62, 0.38], roughness: 0.8 } },

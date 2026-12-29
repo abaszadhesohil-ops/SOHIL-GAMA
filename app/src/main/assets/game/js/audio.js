@@ -385,6 +385,60 @@
       this._noiseBurst(0.75, 480, 0.18, 1.6, 0.82);
     }
 
+    playRadioStatic(intensity = 0.5) {
+      const v = Math.min(0.24, 0.03 + intensity * 0.18);
+      this._noiseBurst(0.14 + intensity * 0.10, 2600 + Math.random() * 1400, v, 0.85, 0.18, (Math.random() - 0.5) * 0.5);
+      if (intensity > 0.55 && Math.random() > 0.45) {
+        this._tone(980 + Math.random() * 620, 0.06, 'sawtooth', v * 0.28, 720, 0.15);
+      }
+    }
+
+    playRadioDecoy() {
+      this._tone(1480, 0.65, 'sawtooth', 0.22, 620, 0.78);
+      this._tone(2120, 0.45, 'square', 0.12, 920, 0.82);
+      this._noiseBurst(0.72, 2200, 0.24, 1.1, 0.85);
+    }
+
+    playCanClank(pan = 0) {
+      this._tone(1420, 0.08, 'triangle', 0.24, 980, 0.65, pan);
+      this._noiseBurst(0.11, 2400, 0.20, 1.8, 0.68, pan);
+      this._later(() => {
+        this._tone(1820, 0.07, 'sine', 0.16, 1280, 0.62, pan);
+        this._later(() => this._tone(1620, 0.06, 'triangle', 0.11, 1180, 0.58, pan), 110);
+      }, 130);
+    }
+
+    playDoorCreak() {
+      this._tone(195, 0.52, 'sawtooth', 0.075, 290, 0.58);
+      this._later(() => this._tone(268, 0.34, 'triangle', 0.055, 215, 0.62), 180);
+    }
+
+    playCameraShutter() {
+      this._noiseBurst(0.05, 3600, 0.32, 0.9, 0.22);
+      this._tone(920, 0.04, 'square', 0.18, 280, 0.15);
+      this._later(() => this._tone(640, 0.78, 'sine', 0.08, 3400, 0.35), 90);
+    }
+
+    playGhostTrainPass() {
+      this._tone(42, 2.8, 'sawtooth', 0.28, 26, 0.92, -0.5);
+      this._tone(74, 2.6, 'triangle', 0.22, 48, 0.9, 0.5);
+      this._noiseBurst(2.9, 420, 0.32, 0.7, 0.95, 0);
+      this._later(() => this._tone(360, 0.55, 'sawtooth', 0.18, 240, 0.85, -0.3), 450);
+    }
+
+    playHallucination() {
+      const p = Math.random() > 0.5 ? 0.85 : -0.85;
+      this._noiseBurst(0.18, 620, 0.09, 1.4, 0.88, p);
+      this._later(() => this._tone(118, 0.22, 'sine', 0.07, 68, 0.9, p), 260);
+    }
+
+    playAchievement() {
+      this._tone(523.2, 0.18, 'triangle', 0.16, null, 0.6);
+      this._later(() => this._tone(659.2, 0.22, 'triangle', 0.16, null, 0.65), 110);
+      this._later(() => this._tone(783.9, 0.32, 'sine', 0.18, null, 0.72), 220);
+      this._later(() => this._tone(1046.5, 0.52, 'sine', 0.16, null, 0.78), 340);
+    }
+
     playDoor(open = true) {
       // Heavy industrial pneumatic release + sliding metal
       this._noiseBurst(0.18, 2200, 0.16, 1.8, 0.4);

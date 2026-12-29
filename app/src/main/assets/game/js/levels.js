@@ -192,6 +192,92 @@
     });
   }
 
+  function addTape(interactables, engine, save, tapeId, x, y, z) {
+    if ((save.tapesFound || []).includes(tapeId)) return null;
+    const info = global.GameFeatures && global.GameFeatures.getTapeById(tapeId);
+    if (!info) return null;
+    const propGroup = global.Props3D.createPickupModel(engine, 'tape', x, y, z);
+    const light = engine.addLight({ pos: [x, y + 0.3, z], color: [1.0, 0.72, 0.28], range: 2.4, pulse: 3.1 });
+    const obj = {
+      id: tapeId, type: 'tape', tapeId,
+      label: `برداشتن ${info.title}`,
+      x, y, z, radius: 2.5,
+      propGroup, light
+    };
+    interactables.push(obj);
+    return obj;
+  }
+
+  function addAnomalies(engine, ch, save) {
+    const list = (global.GameFeatures && global.GameFeatures.ANOMALIES && global.GameFeatures.ANOMALIES[ch]) || [];
+    const found = new Set(save.anomaliesFound || []);
+    return list.map((an) => {
+      const revealed = found.has(an.id);
+      const mesh = engine.addMesh({
+        geo: 'plane', tex: 'white',
+        pos: [an.x, an.y, an.z],
+        scale: [0.65, 0.65, 1],
+        color: [0.95, 0.28, 0.88],
+        emissive: [1.0, 0.28, 0.92],
+        alpha: revealed ? 0.58 : 0.06,
+        unlit: true, additive: true, doubleSided: true,
+        update: (m, t) => {
+          const base = m._revealed ? 0.58 : 0.07;
+          m.alpha = base * (0.72 + 0.28 * Math.sin(t * 3.4));
+        }
+      });
+      mesh._revealed = revealed;
+      return Object.assign({ mesh, revealed }, an);
+    });
+  }
+
+  function createGhostTrain(engine) {
+    const body = engine.addMesh({
+      geo: 'box', tex: 'trainSteel',
+      pos: [-5.8, 1.35, -60], scale: [2.75, 2.55, 22],
+      color: [0.35, 0.55, 0.95], emissive: [0.16, 0.30, 0.62],
+      alpha: 0.42, additive: true, visible: false, keepVisible: true
+    });
+    const headL = engine.addMesh({
+      geo: 'sphere', tex: 'white',
+      pos: [-6.45, 0.95, -49], scale: [0.36, 0.36, 0.36],
+      color: [1.0, 0.25, 0.2], emissive: [3.2, 0.42, 0.24],
+      unlit: true, additive: true, visible: false, keepVisible: true
+    });
+    const headR = engine.addMesh({
+      geo: 'sphere', tex: 'white',
+      pos: [-5.15, 0.95, -49], scale: [0.36, 0.36, 0.36],
+      color: [1.0, 0.25, 0.2], emissive: [3.2, 0.42, 0.24],
+      unlit: true, additive: true, visible: false, keepVisible: true
+    });
+    const light = engine.addLight({ pos: [-5.8, 1.3, -49], color: [1.0, 0.28, 0.22], range: 18, enabled: false });
+    return {
+      active: false,
+      z: -60,
+      speed: 28,
+      trigger() {
+        this.active = true;
+        this.z = -58;
+        body.visible = true; headL.visible = true; headR.visible = true;
+        light.enabled = true;
+      },
+      update(dt) {
+        if (!this.active) return false;
+        this.z += this.speed * dt;
+        body.pos[2] = this.z;
+        headL.pos[2] = this.z + 11.2;
+        headR.pos[2] = this.z + 11.2;
+        light.pos[2] = this.z + 11.4;
+        if (this.z > 58) {
+          this.active = false;
+          body.visible = false; headL.visible = false; headR.visible = false;
+          light.enabled = false;
+        }
+        return this.active;
+      }
+    };
+  }
+
   /* Reusable Metro Station Platform builder (used in Chapter 3 & menu fallback) */
   function buildStationGeometry(engine, colliders, withPlayerProps, save) {
     engine.fogColor = [0.025, 0.04, 0.072];
@@ -288,6 +374,9 @@
     addPickup(interactables, engine, collected, 'pickup_ch3_battery', 'battery', 5.3, 1.06, -5.0, 'برداشتن باتری لیتیومی', [0.35, 1.0, 0.55]);
     addPickup(interactables, engine, collected, 'pickup_fuse_core', 'fuse_core', 6.1, 1.06, 10.6, 'برداشتن فیوز مرکزی', [1.0, 0.72, 0.25]);
     addPickup(interactables, engine, collected, 'pickup_ch3_medkit', 'medkit', -1.8, 0.50, 8.0, 'برداشتن جعبه کمک‌های اولیه', [1.0, 0.3, 0.3]);
+    addTape(interactables, engine, save, 'tape_ch3', 5.8, 1.06, -3.5);
+    const anomalies = addAnomalies(engine, 3, save);
+    const ghostTrain = createGhostTrain(engine);
 
     // NPC: Retired station guard Mr. Karimi
     addNPC(interactables, engine, 'karimi_ch3', 4.6, 0.2, -1.6, { coat: [0.18, 0.26, 0.38], hatColor: [0.12, 0.18, 0.28], accent: [0.88, 0.72, 0.26] });
@@ -314,6 +403,8 @@
 
     return {
       interactables,
+      anomalies,
+      ghostTrain,
       spawn: { x: 0.2, y: 0, z: 14.5, yaw: 0 },
       objective: 'با آقای کریمی صحبت کنید، برق اضطراری را وصل کنید و از دست سوژه ۰۹ مخفی شوید.',
       surface: 'wet',
@@ -390,6 +481,7 @@
     addPickup(interactables, engine, collected, 'pickup_train_key', 'train_key', 1.25, 0.68, -10.2, 'برداشتن کلید اضطراری قطار', [1.0, 0.82, 0.32]);
     addPickup(interactables, engine, collected, 'pickup_ch1_battery', 'battery', -1.25, 0.68, -3.8, 'برداشتن باتری لیتیومی', [0.35, 1.0, 0.55]);
     addPickup(interactables, engine, collected, 'pickup_ch1_medkit', 'medkit', 1.25, 0.68, 3.8, 'برداشتن جعبه کمک‌های اولیه', [1.0, 0.3, 0.3]);
+    addTape(interactables, engine, save, 'tape_ch1', 1.25, 0.68, 10.2);
 
     engine.addMesh({ geo: 'box', tex: 'notePaper', pos: [-1.25, 0.66, 4.0], scale: [0.28, 0.02, 0.34], color: [0.95, 0.9, 0.78] });
     interactables.push({
@@ -406,7 +498,7 @@
 
     engine.setParticles({ minX: -1.6, maxX: 1.6, minY: 0.2, maxY: 2.6, minZ: -13, maxZ: 13, color: [0.75, 0.85, 1.0], size: 2.2 }, 65);
     return {
-      colliders, interactables,
+      colliders, interactables, anomalies: [],
       spawn: { x: 0, y: 0, z: 11.2, yaw: 0 },
       objective: 'با کاوه صحبت کنید، تجهیزات را بردارید و کلید اضطراری قطار را پیدا کنید.',
       surface: 'metal',
@@ -533,6 +625,8 @@
     addPickup(interactables, engine, collected, 'pickup_alpha_card', 'alpha_card', -17.6, 1.08, -0.8, 'برداشتن کارت دسترسی آلفا', [0.25, 0.82, 1.0]);
     addPickup(interactables, engine, collected, 'pickup_ch2_battery', 'battery', -17.6, 1.08, 1.6, 'برداشتن باتری لیتیومی', [0.35, 1.0, 0.55]);
     addPickup(interactables, engine, collected, 'pickup_ch2_medkit', 'medkit', 11.2, 0.16, 4.5, 'برداشتن جعبه کمک‌های اولیه', [1.0, 0.3, 0.3]);
+    addTape(interactables, engine, save, 'tape_ch2', -10.5, 1.08, -0.35);
+    const anomalies = addAnomalies(engine, 2, save);
 
     // Shop storage shelf table inside backroom
     addBox(engine, colliders, -17.8, 0.50, 0.4, 1.2, 1.0, 3.8, { tex: 'woodCounter' }, true, false);
@@ -551,7 +645,7 @@
     engine.setParticles({ minX: -18, maxX: 14, minY: 0.1, maxY: 7.5, minZ: -29, maxZ: 28, color: [0.68, 0.84, 1.0], size: 2.4 }, 190);
 
     return {
-      colliders, interactables,
+      colliders, interactables, anomalies,
       spawn: { x: 0.4, y: 0, z: 24.5, yaw: 0 },
       objective: 'با رضا مکانیک صحبت کنید، کلید انبار سوپرمارکت سپهر را بیابید و کارت آلفا را بردارید.',
       surface: 'wet',
@@ -625,6 +719,8 @@
     addPickup(interactables, engine, collected, 'pickup_ch4_note', 'signal_note', -7.2, 0.98, -7.5, 'برداشتن گزارش فنی تونل ۱۳', [0.95, 0.88, 0.72]);
     addPickup(interactables, engine, collected, 'pickup_ch4_dossier', 'lab_dossier', -8.8, 0.42, 4.0, 'برداشتن پرونده پروژه آستانه', [0.85, 0.88, 0.96]);
     addPickup(interactables, engine, collected, 'pickup_ch4_battery', 'battery', 2.0, 0.18, 9.8, 'برداشتن باتری لیتیومی', [0.35, 1.0, 0.55]);
+    addTape(interactables, engine, save, 'tape_ch4', -0.9, 1.02, 2.5);
+    const anomalies = addAnomalies(engine, 4, save);
 
     // Security keypad door to Chapter 5 (code: 413)
     addBox(engine, colliders, 2.2, 1.35, -13.1, 0.48, 0.62, 0.32, {
@@ -639,7 +735,7 @@
 
     engine.setParticles({ minX: -9, maxX: 9, minY: 0.2, maxY: 4.1, minZ: -12, maxZ: 12, color: [0.75, 0.82, 0.9], size: 2.2 }, 110);
     return {
-      colliders, interactables,
+      colliders, interactables, anomalies,
       spawn: { x: 0, y: 0, z: 11.4, yaw: 0 },
       objective: 'با دکتر فرهادی صحبت کنید، کلید بایگانی را بیابید و رمز ورود به اعماق را بزنید.',
       surface: 'concrete',
@@ -715,6 +811,8 @@
     addPickup(interactables, engine, collected, 'pickup_master_card', 'master_card', -4.2, 1.0, 3.3, 'برداشتن کارت مستر مدیر', [0.95, 0.78, 0.24]);
     addPickup(interactables, engine, collected, 'pickup_ch5_battery', 'battery', 2.2, 0.18, 8.2, 'برداشتن باتری لیتیومی', [0.35, 1.0, 0.55]);
     addPickup(interactables, engine, collected, 'pickup_ch5_medkit', 'medkit', -1.8, 0.18, 8.2, 'برداشتن جعبه کمک‌های اولیه', [1.0, 0.3, 0.3]);
+    addTape(interactables, engine, save, 'tape_ch5', -2.6, 1.0, 3.3);
+    const anomalies = addAnomalies(engine, 5, save);
 
     addDoor(interactables, engine, colliders, unlocked, {
       id: 'door_to_final_ch6', x: 0, z: -13.3, sx: 2.8, sy: 3.1, sz: 0.35,
@@ -724,7 +822,7 @@
 
     engine.setParticles({ minX: -8, maxX: 8, minY: 0.2, maxY: 4.5, minZ: -12, maxZ: 12, color: [0.35, 0.88, 1.0], size: 2.6 }, 125);
     return {
-      colliders, interactables,
+      colliders, interactables, anomalies,
       spawn: { x: 0, y: 0, z: 11.4, yaw: 0 },
       objective: 'کارت مستر را بردارید، سیگنال زیستی را همگام کنید و از سوژه ۰۹ بگریزید.',
       surface: 'wet',
@@ -797,9 +895,10 @@
     interactables.push({ id: 'ending_a_trigger', type: 'ending', endingId: 'A', label: 'پایان اول — فرار به سپیده‌دم', x: -7.2, y: 1.5, z: -12.0, radius: 3.6, requiresPuzzle: 'ch6_matrix' });
     interactables.push({ id: 'ending_b_trigger', type: 'ending', endingId: 'B', label: 'پایان دوم — فعال‌سازی منولیت و کشف حقیقت', x: 0, y: 1.6, z: -10.8, radius: 3.8, requiresPuzzle: 'ch6_matrix' });
 
+    const anomalies = addAnomalies(engine, 6, save);
     engine.setParticles({ minX: -7.5, maxX: 7.5, minY: 0.2, maxY: 5.0, minZ: -20, maxZ: 15, color: [0.95, 0.25, 0.32], size: 3.2 }, 150);
     return {
-      colliders, interactables,
+      colliders, interactables, anomalies,
       spawn: { x: 0, y: 0, z: 14.5, yaw: 0 },
       objective: save.completedPuzzles.includes('ch6_matrix')
         ? 'سرنوشت را انتخاب کنید: خروجی سپیده‌دم (A) یا هسته منولیت (B).'

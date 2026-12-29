@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const MAX_LIGHTS = 12;
+  const MAX_LIGHTS = 16;
 
   const VERT_SRC = `
     attribute vec3 aPos;
@@ -54,6 +54,9 @@
     uniform vec3 uAmbient;
     uniform vec3 uFogColor;
     uniform float uFogDensity;
+    uniform float uBrightness;
+    uniform float uSanity;
+    uniform float uFlashBurst;
 
     // Flashlight Spotlight
     uniform vec3 uFlashPos;
@@ -102,20 +105,38 @@
       ${hasDerivatives ? `if (uHasNorm > 0.5) N = perturbNormal(N, vWorldPos, vUV);` : ''}
       vec3 V = normalize(uCamPos - vWorldPos);
 
-      // Physically-inspired metallic/roughness parameters
+      // Procedural wet-puddle roughness variation on horizontal floors (metro tiles, asphalt, lab floor)
       float rough = clamp(uRoughness, 0.12, 0.96);
+      float puddleMask = 0.0;
+      if (abs(vNormal.y) > 0.85 && rough < 0.44) {
+        float pw = sin(vWorldPos.x * 1.15 + cos(vWorldPos.z * 0.92)) * cos(vWorldPos.z * 1.08 - sin(vWorldPos.x * 0.74));
+        puddleMask = smoothstep(0.18, 0.62, pw);
+        rough = mix(rough, 0.09, puddleMask * 0.85);
+      }
       float metal = clamp(uMetallic, 0.0, 1.0);
       vec3 F0 = mix(vec3(0.04), baseColor, metal);
       float kD = 1.0 - metal * 0.88;
-      float specPow = mix(max(uSpecPower, 56.0), 8.0, rough * rough);
-      float specGain = mix(0.95, 0.16, rough) * max(uSpecStrength, 0.18);
+      float specPow = mix(max(uSpecPower, 84.0), 8.0, rough * rough);
+      float specGain = mix(1.18, 0.16, rough) * max(uSpecStrength, 0.22) * (1.0 + puddleMask * 0.65);
 
-      // Hemisphere ambient + floor-contact AO grounding walls & props
+      // Hemisphere ambient sky/ground bounce + floor-contact AO grounding walls & props
       float hemi = N.y * 0.5 + 0.5;
-      float contactAO = mix(0.62, 1.0, smoothstep(0.0, 0.48, vWorldPos.y));
+      float contactAO = mix(0.56, 1.0, smoothstep(0.0, 0.55, vWorldPos.y));
       float wallAO = mix(contactAO, 1.0, abs(vNormal.y));
-      vec3 totalLight = baseColor * kD * (uAmbient * (0.62 + 0.58 * hemi)) * wallAO;
+      vec3 ambSky = uAmbient * 1.25;
+      vec3 ambGnd = uAmbient * vec3(0.45, 0.42, 0.48);
+      vec3 totalLight = baseColor * kD * mix(ambGnd, ambSky, hemi) * wallAO;
       vec3 specAccum = vec3(0.0);
+
+      // Real Instant/Polaroid Camera Flash burst illuminating the full 3D scene
+      float flashBurstPow = uFlashBurst * clamp(1.0 - length(vWorldPos - uCamPos) / 26.0, 0.0, 1.0);
+      if (flashBurstPow > 0.005) {
+        float fb = flashBurstPow * flashBurstPow * 3.4;
+        vec3 Lf = normalize(uCamPos - vWorldPos);
+        totalLight += baseColor * kD * vec3(0.86, 0.95, 1.0) * max(dot(N, Lf), 0.18) * fb;
+        vec3 Hf = normalize(Lf + V);
+        specAccum += vec3(0.9, 0.97, 1.0) * pow(max(dot(N, Hf), 0.0), specPow) * fb * specGain;
+      }
 
       // Dual-zone dynamic flashlight (warm-white hotspot core + cool scatter halo)
       if (uFlashIntensity > 0.01) {
@@ -124,21 +145,21 @@
         if (d < uFlashRange) {
           vec3 L = toLight / max(d, 0.001);
           float theta = dot(-L, normalize(uFlashDir));
-          float core = smoothstep(0.88, 0.985, theta);
-          float halo = smoothstep(0.72, 0.92, theta) * 0.46;
+          float core = smoothstep(0.885, 0.986, theta);
+          float halo = smoothstep(0.71, 0.92, theta) * 0.48;
           float spot = max(core, halo);
           float att = clamp(1.0 - d / uFlashRange, 0.0, 1.0);
           att = att * att * spot * uFlashIntensity;
           float diff = max(dot(N, L), 0.0);
-          vec3 fCol = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.96, 0.88), core);
-          totalLight += baseColor * kD * fCol * diff * att * 2.25;
+          vec3 fCol = mix(vec3(0.76, 0.89, 1.0), vec3(1.0, 0.96, 0.86), core);
+          totalLight += baseColor * kD * fCol * diff * att * 2.42;
           vec3 H = normalize(L + V);
           float nh = max(dot(N, H), 0.0);
-          specAccum += mix(fCol, F0 * 2.0, metal) * pow(nh, specPow) * att * specGain * 1.95;
+          specAccum += mix(fCol, F0 * 2.1, metal) * pow(nh, specPow) * att * specGain * 2.15;
         }
       }
 
-      // Local Dynamic Point Lights
+      // Local Dynamic Point Lights (up to 16 simultaneous overlapping lights)
       for (int i = 0; i < ${MAX_LIGHTS}; i++) {
         if (i >= uNumLights) break;
         vec3 toL = uLightPos[i] - vWorldPos;
@@ -149,31 +170,44 @@
           float att = clamp(1.0 - d / rng, 0.0, 1.0);
           att = att * att;
           float diff = max(dot(N, L), 0.0);
-          totalLight += baseColor * kD * uLightColor[i] * diff * att * 1.68 * wallAO;
+          totalLight += baseColor * kD * uLightColor[i] * diff * att * 1.78 * wallAO;
           vec3 H = normalize(L + V);
-          specAccum += mix(uLightColor[i], uLightColor[i] * F0 * 1.8, metal) * pow(max(dot(N, H), 0.0), specPow) * att * specGain * 1.18;
+          specAccum += mix(uLightColor[i], uLightColor[i] * F0 * 1.9, metal) * pow(max(dot(N, H), 0.0), specPow) * att * specGain * 1.32;
         }
       }
 
-      vec3 col = totalLight + specAccum + uEmissive;
+      // Subtle cool puddle darkening so wet patches pop with realistic sheen
+      vec3 col = totalLight * (1.0 - puddleMask * 0.24) + specAccum + uEmissive;
 
       // Controlled Schlick Fresnel wet/metallic grazing sheen
       float ndv = clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0);
       float ndv4 = ndv * ndv * ndv * ndv;
-      vec3 fresCol = mix(mix(uFogColor, vec3(0.48, 0.68, 0.90), 0.4), baseColor, metal);
-      col += fresCol * ndv4 * (1.0 - rough * 0.72) * 0.34;
+      vec3 fresCol = mix(mix(uFogColor, vec3(0.56, 0.76, 0.98), 0.45), baseColor, metal);
+      col += fresCol * ndv4 * (1.0 - rough * 0.78) * (0.38 + puddleMask * 0.42);
 
-      // Subtle atmospheric silhouette rim
-      col += uFogColor * (ndv * ndv * ndv) * 0.14;
+      // Atmospheric silhouette rim so props & Subject 09 cut sharply against dark corridors
+      col += (uFogColor * 1.45 + vec3(0.05, 0.08, 0.14)) * (ndv * ndv * ndv) * 0.22;
 
       // Exponential squared depth fog
       float dist = length(vWorldPos - uCamPos);
       float fog = clamp(1.0 - exp(-(uFogDensity * dist) * (uFogDensity * dist)), 0.0, 1.0);
       col = mix(col, uFogColor, fog);
 
-      // Filmic tone curve preserving shadow detail & crisp highlights
-      col = (col * (col * 0.45 + 0.95)) / (col * (col * 0.42 + 1.05) + 0.12);
-      col = pow(max(col, vec3(0.0)), vec3(0.95));
+      // Real-time psychological Sanity grade (subtle desaturation + cold-crimson drift at low sanity)
+      float san = clamp(uSanity, 0.0, 1.0);
+      if (san < 0.85) {
+        float luma = dot(col, vec3(0.299, 0.587, 0.114));
+        float dread = (0.85 - san) / 0.85;
+        col = mix(col, vec3(luma * 1.08, luma * 0.90, luma * 0.96), dread * 0.58);
+      }
+
+      // ACES Filmic tone mapping + user brightness/gamma calibration
+      col = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), 0.0, 1.0);
+      col = pow(max(col, vec3(0.0)), vec3(0.95 / clamp(uBrightness, 0.65, 1.55)));
+
+      // Subtle screen-space anti-banding dither (eliminates 8-bit fog banding rings on OLED)
+      float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.008;
+      col = clamp(col + dither, 0.0, 1.0);
 
       gl_FragColor = vec4(col, texCol.a * uAlpha);
     }
@@ -354,13 +388,13 @@
     }
   `;
 
-  // Balanced Android Graphics Presets (MEDIUM is default for 4 GB RAM devices)
+  // Enhanced Graphics Presets pushing up to WebGL1 engine ceiling (MEDIUM stays balanced for 4 GB RAM)
   const QUALITY_PRESETS = {
-    LOW:       { dpr: 0.72, maxLights: 5,  particles: 0.30, fogMult: 1.25, cullDist: 34 },
-    MEDIUM:    { dpr: 1.0,  maxLights: 8,  particles: 0.65, fogMult: 1.05, cullDist: 48 },
-    HIGH:      { dpr: 1.35, maxLights: 10, particles: 1.0,  fogMult: 0.94, cullDist: 62 },
-    ULTRA:     { dpr: 1.75, maxLights: 12, particles: 1.3,  fogMult: 0.85, cullDist: 80 },
-    CINEMATIC: { dpr: 2.0,  maxLights: 12, particles: 1.4,  fogMult: 0.82, cullDist: 86 }
+    LOW:       { dpr: 0.78, maxLights: 6,  particles: 0.35, fogMult: 1.22, cullDist: 36 },
+    MEDIUM:    { dpr: 1.1,  maxLights: 10, particles: 0.75, fogMult: 1.02, cullDist: 52 },
+    HIGH:      { dpr: 1.5,  maxLights: 13, particles: 1.15, fogMult: 0.92, cullDist: 68 },
+    ULTRA:     { dpr: 2.0,  maxLights: 16, particles: 1.45, fogMult: 0.84, cullDist: 86 },
+    CINEMATIC: { dpr: 2.2,  maxLights: 16, particles: 1.65, fogMult: 0.80, cullDist: 92 }
   };
 
   class WebGLEngine {
@@ -395,6 +429,9 @@
       this.fogColor = [0.028, 0.042, 0.072];
       this.fogDensity = 0.062;
       this.ambient = [0.16, 0.21, 0.28];
+      this.brightness = 1.0;
+      this.sanity = 1.0;
+      this.flashBurst = 0.0;
 
       this.projMat = global.Math3D.Mat4.create();
       this.viewMat = global.Math3D.Mat4.create();
@@ -459,6 +496,9 @@
         uAmbient: gl.getUniformLocation(this.prog, 'uAmbient'),
         uFogColor: gl.getUniformLocation(this.prog, 'uFogColor'),
         uFogDensity: gl.getUniformLocation(this.prog, 'uFogDensity'),
+        uBrightness: gl.getUniformLocation(this.prog, 'uBrightness'),
+        uSanity: gl.getUniformLocation(this.prog, 'uSanity'),
+        uFlashBurst: gl.getUniformLocation(this.prog, 'uFlashBurst'),
         uFlashPos: gl.getUniformLocation(this.prog, 'uFlashPos'),
         uFlashDir: gl.getUniformLocation(this.prog, 'uFlashDir'),
         uFlashIntensity: gl.getUniformLocation(this.prog, 'uFlashIntensity'),
@@ -540,6 +580,18 @@
         this.fov = target;
         global.Math3D.Mat4.perspective(this.projMat, this.fov, this.canvas.width / Math.max(1, this.canvas.height), 0.1, 110);
       }
+    }
+
+    setBrightness(val) {
+      this.brightness = Math.max(0.65, Math.min(1.55, Number(val) || 1.0));
+    }
+
+    setSanity(val) {
+      this.sanity = Math.max(0.0, Math.min(1.0, Number(val)));
+    }
+
+    setFlashBurst(val) {
+      this.flashBurst = Math.max(0.0, Math.min(1.0, Number(val) || 0));
     }
 
     resize() {
@@ -698,6 +750,9 @@
       gl.uniform3f(this.loc.uAmbient, this.ambient[0], this.ambient[1], this.ambient[2]);
       gl.uniform3f(this.loc.uFogColor, this.fogColor[0], this.fogColor[1], this.fogColor[2]);
       gl.uniform1f(this.loc.uFogDensity, this.fogDensity * preset.fogMult);
+      gl.uniform1f(this.loc.uBrightness, this.brightness);
+      gl.uniform1f(this.loc.uSanity, this.sanity);
+      gl.uniform1f(this.loc.uFlashBurst, this.flashBurst);
 
       gl.uniform3f(this.loc.uFlashPos, flash.x, flash.y, flash.z);
       gl.uniform3f(this.loc.uFlashDir, flash.dx, flash.dy, flash.dz);
