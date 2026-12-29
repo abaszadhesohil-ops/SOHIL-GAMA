@@ -233,9 +233,11 @@
   function createMaterialLibrary(gl, quality) {
     const aniso = getAnisoExt(gl);
     const maxAniso = (quality === 'LOW') ? 1 : (quality === 'MEDIUM') ? 4 : 8;
-    const sz = (quality === 'LOW') ? 256 : (quality === 'MEDIUM') ? 512 : (quality === 'ULTRA' || quality === 'CINEMATIC') ? 2048 : 1024;
-    const normSz = (quality === 'LOW') ? 0 : (quality === 'MEDIUM') ? 256 : (quality === 'ULTRA' || quality === 'CINEMATIC') ? 1024 : 512;
-    const ormSz = (quality === 'LOW') ? 128 : (quality === 'MEDIUM') ? 256 : (quality === 'ULTRA' || quality === 'CINEMATIC') ? 1024 : 512;
+    // Keep generated GPU texture memory predictable on 4 GB Android devices.
+    // Runtime canvas-to-compressed-format conversion is not claimed; mipmaps and capped tiers are used.
+    const sz = quality === 'LOW' ? 256 : quality === 'MEDIUM' ? 512 : 1024;
+    const normSz = quality === 'LOW' ? 0 : quality === 'MEDIUM' ? 256 : 512;
+    const ormSz = quality === 'LOW' ? 128 : quality === 'MEDIUM' ? 256 : 512;
     const t = {};
     const normals = {};
     const orm = {};
