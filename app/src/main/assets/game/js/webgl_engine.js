@@ -499,7 +499,7 @@
       this.viewMat = global.Math3D.Mat4.create();
       this.modelMat = global.Math3D.Mat4.create();
       this.normMat = new Float32Array(9);
-      this.lightViewMat=Mat4.create();this.lightProjMat=Mat4.create();this.lightViewProjMat=Mat4.create();this._lightViewProjScratch=Mat4.create();
+      this.lightViewMat=global.Math3D.Mat4.create();this.lightProjMat=global.Math3D.Mat4.create();this.lightViewProjMat=global.Math3D.Mat4.create();this._lightViewProjScratch=global.Math3D.Mat4.create();
       this.shadowSize=0;this.shadowFramebuffer=null;this.shadowTexture=null;this.shadowDepthBuffer=null;this.shadowEnabled=false;
       this.lPosBuf = new Float32Array(MAX_LIGHTS * 3);
       this.lColBuf = new Float32Array(MAX_LIGHTS * 3);
