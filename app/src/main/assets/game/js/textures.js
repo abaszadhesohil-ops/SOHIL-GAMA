@@ -1,4 +1,4 @@
-/* THE LAST STATION - Ultra High-Resolution Procedural PBR-Style Texture Engine (up to 1024px + Anisotropy) */
+/* THE LAST STATION - Procedural PBR Texture Engine (up to 2K diffuse, packed ORM + tangent normals) */
 (function (global) {
   'use strict';
 
@@ -144,6 +144,32 @@
     if (!lib) return;
     disposeTextures(gl, lib.diffuse);
     disposeTextures(gl, lib.normals);
+    disposeTextures(gl, lib.orm);
+  }
+
+  // Packed ORM map: R = ambient occlusion, G = roughness, B = metallic.
+  // The channels are generated from each material's own surface pattern, not a generic gray map.
+  function buildOrmCanvas(srcCanvas, targetSz, material, seed) {
+    const c = makeCanvas(targetSz, targetSz), ctx = c.getContext('2d');
+    ctx.drawImage(srcCanvas, 0, 0, targetSz, targetSz);
+    const img = ctx.getImageData(0, 0, targetSz, targetSz), px = img.data;
+    const rnd = seededRand(seed || 9173);
+    const baseR = material ? material.roughness : 0.58;
+    const baseM = material ? material.metallic : 0.08;
+    for (let i = 0; i < px.length; i += 4) {
+      const lum = (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) / 255;
+      const grain = (rnd() - 0.5) * 0.10;
+      const crevice = Math.max(0, 0.48 - lum) * 0.16;
+      const ao = Math.max(0.52, Math.min(1, 0.97 - crevice + grain * 0.18));
+      const rough = Math.max(0.08, Math.min(1, baseR + (lum - 0.5) * 0.16 + grain));
+      const metal = Math.max(0, Math.min(1, baseM + (lum - 0.5) * (baseM > 0.35 ? 0.12 : 0.025) + grain * (baseM > 0.35 ? 0.12 : 0.025)));
+      px[i] = Math.round(ao * 255);
+      px[i + 1] = Math.round(rough * 255);
+      px[i + 2] = Math.round(metal * 255);
+      px[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
   }
 
   /* Multi-octave surface grime, micro-grain, and ambient speckle */
@@ -207,15 +233,21 @@
   function createMaterialLibrary(gl, quality) {
     const aniso = getAnisoExt(gl);
     const maxAniso = (quality === 'LOW') ? 1 : (quality === 'MEDIUM') ? 4 : 8;
-    const sz = (quality === 'LOW') ? 256 : (quality === 'MEDIUM') ? 512 : 1024;
-    const normSz = (quality === 'LOW') ? 0 : (quality === 'MEDIUM') ? 256 : 512;
+    const sz = (quality === 'LOW') ? 256 : (quality === 'MEDIUM') ? 512 : (quality === 'ULTRA' || quality === 'CINEMATIC') ? 2048 : 1024;
+    const normSz = (quality === 'LOW') ? 0 : (quality === 'MEDIUM') ? 256 : (quality === 'ULTRA' || quality === 'CINEMATIC') ? 1024 : 512;
+    const ormSz = (quality === 'LOW') ? 128 : (quality === 'MEDIUM') ? 256 : (quality === 'ULTRA' || quality === 'CINEMATIC') ? 1024 : 512;
     const t = {};
     const normals = {};
+    const orm = {};
     const up = (c, rep = true, key = null) => {
       const tex = uploadTexture(gl, c, rep, aniso, maxAniso);
-      if (key && normSz > 0 && MATERIALS[key] && MATERIALS[key].normalStrength > 0.35) {
-        const nc = buildNormalCanvas(c, normSz, MATERIALS[key].normalStrength);
-        normals[key] = uploadTexture(gl, nc, rep, aniso, Math.min(2, maxAniso));
+      if (key && MATERIALS[key]) {
+        if (normSz > 0 && MATERIALS[key].normalStrength > 0.35) {
+          const nc = buildNormalCanvas(c, normSz, MATERIALS[key].normalStrength);
+          normals[key] = uploadTexture(gl, nc, rep, aniso, Math.min(2, maxAniso));
+        }
+        const oc = buildOrmCanvas(c, ormSz, MATERIALS[key], key.length * 7919 + 31);
+        orm[key] = uploadTexture(gl, oc, rep, aniso, Math.min(4, maxAniso));
       }
       return tex;
     };
@@ -1668,7 +1700,7 @@
       t.woodCounter = up(c, true, 'woodCounter');
     }
 
-    return { diffuse: t, normals };
+    return { diffuse: t, normals, orm };
   }
 
   function createTextures(gl, quality) {
