@@ -361,12 +361,38 @@
     }
 
     playEnemyStep(proximity = 0.5, pan = 0) {
-      // Heavy industrial bio-canister thud + hollow rusted steel rattle echoing spatially
+      // Heavy industrial footfall with a short hydraulic servo tail.
       const v = Math.min(0.30, 0.07 + proximity * 0.23);
       const p = 0.85 + Math.random() * 0.30;
       this._tone(54 * p, 0.18, 'sine', v, 26, 0.65, pan);
       this._noiseBurst(0.11, 310 * p, v * 0.62, 1.3, 0.58, pan);
       this._tone(420 * p, 0.075, 'triangle', v * 0.22, 270 * p, 0.72, pan);
+      this._tone(188 * p, 0.22, 'sawtooth', v * 0.10, 74 * p, 0.76, pan);
+      this._noiseBurst(0.055, 1450 * p, v * 0.12, 3.2, 0.62, pan);
+    }
+
+    /* Spoken Persian robot lines use the device's installed TTS voice when available.
+       The layered synthetic servo voice above remains the fallback atmosphere. */
+    playRobotSpeech(text) {
+      if (!text || typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false;
+      const now = Date.now();
+      if (this._robotSpeechUntil && now < this._robotSpeechUntil) return false;
+      this._robotSpeechUntil = now + 5200;
+      try {
+        const utterance = new SpeechSynthesisUtterance(String(text));
+        utterance.lang = 'fa-IR';
+        utterance.rate = 0.82;
+        utterance.pitch = 0.58;
+        utterance.volume = 0.78;
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const faVoice = voices.find(v => /^fa(-|_)?/i.test(v.lang) || /persian|farsi/i.test(v.name));
+        if (faVoice) utterance.voice = faVoice;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
+        return true;
+      } catch (_) {
+        return false;
+      }
     }
 
     playDialogueBlip() {
