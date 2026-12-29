@@ -3,6 +3,9 @@
   'use strict';
 
   const MAX_LIGHTS = 16;
+  function multiplyMat4(o,a,b){for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
+  const SHADOW_VERT=`attribute vec3 aPos;uniform mat4 uModel;uniform mat4 uLightViewProj;void main(){gl_Position=uLightViewProj*uModel*vec4(aPos,1.0);}`;
+  const SHADOW_FRAG=`precision mediump float;vec4 packDepth(float d){const vec4 s=vec4(16777216.0,65536.0,256.0,1.0);const vec4 m=vec4(0.0,0.00390625,0.00390625,0.00390625);vec4 p=fract(d*s);p-=p.xxyz*m;return p;}void main(){gl_FragColor=packDepth(gl_FragCoord.z);}`;
 
   const VERT_SRC = `
     attribute vec3 aPos;
@@ -12,18 +15,21 @@
     uniform mat4 uModel;
     uniform mat4 uView;
     uniform mat4 uProj;
+    uniform mat4 uLightViewProj;
     uniform mat3 uNormalMat;
     uniform vec2 uUVScale;
 
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec2 vUV;
+    varying vec4 vShadowCoord;
 
     void main() {
       vec4 wp = uModel * vec4(aPos, 1.0);
       vWorldPos = wp.xyz;
       vNormal = normalize(uNormalMat * aNorm);
       vUV = aUV * uUVScale;
+      vShadowCoord = uLightViewProj * wp;
       gl_Position = uProj * uView * wp;
     }
   `;
@@ -36,6 +42,10 @@
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec2 vUV;
+    varying vec4 vShadowCoord;
+    uniform sampler2D uShadowMap;
+    uniform vec2 uShadowTexel;
+    uniform float uShadowEnabled;
 
     uniform sampler2D uTex;
     uniform sampler2D uNormMap;
@@ -72,6 +82,8 @@
     uniform vec3 uLightColor[${MAX_LIGHTS}];
     uniform float uLightRange[${MAX_LIGHTS}];
 
+    float unpackShadowDepth(vec4 c){return dot(c,vec4(1.0/16777216.0,1.0/65536.0,1.0/256.0,1.0));}
+    float sampleSoftShadow(vec3 N,vec3 L){if(uShadowEnabled<0.5||vShadowCoord.w<=0.0)return 1.0;vec3 p=vShadowCoord.xyz/vShadowCoord.w*0.5+0.5;if(p.x<=0.002||p.x>=0.998||p.y<=0.002||p.y>=0.998||p.z<=0.0||p.z>=1.0)return 1.0;float bias=max(0.0012*(1.0-dot(N,L)),0.00035);float vis=0.0;for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){vec2 o=vec2(float(x),float(y))*uShadowTexel;float z=unpackShadowDepth(texture2D(uShadowMap,p.xy+o));vis+=(p.z-bias<=z)?1.0:0.0;}}return mix(0.62,1.0,vis/9.0);}
     ${hasDerivatives ? `
     vec3 perturbNormal(vec3 N, vec3 pos, vec2 uv) {
       vec3 mapN = texture2D(uNormMap, uv).xyz * 2.0 - 1.0;
@@ -177,10 +189,11 @@
           att = att * att * spot * uFlashIntensity;
           float diff = max(dot(N, L), 0.0);
           vec3 fCol = mix(vec3(0.76, 0.89, 1.0), vec3(1.0, 0.96, 0.86), core);
-          totalLight += baseColor * kD * fCol * diff * att * 2.42;
+          float flashShadow=sampleSoftShadow(N,L);
+          totalLight += baseColor * kD * fCol * diff * att * 2.42 * flashShadow;
           vec3 H = normalize(L + V);
           float nh = max(dot(N, H), 0.0);
-          specAccum += mix(fCol, F0 * 2.1, metal) * pow(nh, specPow) * att * specGain * 2.15;
+          specAccum += mix(fCol, F0 * 2.1, metal) * pow(nh, specPow) * att * specGain * 2.15 * flashShadow;
         }
       }
 
@@ -421,11 +434,11 @@
 
   // Enhanced Graphics Presets pushing up to WebGL1 engine ceiling (MEDIUM stays balanced for 4 GB RAM)
   const QUALITY_PRESETS = {
-    LOW:       { dpr: 0.78, maxLights: 6,  particles: 0.35, fogMult: 1.22, cullDist: 36 },
-    MEDIUM:    { dpr: 1.1,  maxLights: 10, particles: 0.75, fogMult: 1.02, cullDist: 52 },
-    HIGH:      { dpr: 1.5,  maxLights: 13, particles: 1.15, fogMult: 0.92, cullDist: 68 },
-    ULTRA:     { dpr: 2.0,  maxLights: 16, particles: 1.45, fogMult: 0.84, cullDist: 86 },
-    CINEMATIC: { dpr: 2.2,  maxLights: 16, particles: 1.65, fogMult: 0.80, cullDist: 92 }
+    LOW:       { dpr: 0.78, maxLights: 6, particles: 0.35, fogMult: 1.22, cullDist: 36, shadowSize: 256 },
+    MEDIUM:    { dpr: 1.1, maxLights: 10, particles: 0.75, fogMult: 1.02, cullDist: 52, shadowSize: 512 },
+    HIGH:      { dpr: 1.5, maxLights: 13, particles: 1.15, fogMult: 0.92, cullDist: 68, shadowSize: 768 },
+    ULTRA:     { dpr: 2.0, maxLights: 16, particles: 1.45, fogMult: 0.84, cullDist: 86, shadowSize: 1024 },
+    CINEMATIC: { dpr: 2.2, maxLights: 16, particles: 1.65, fogMult: 0.80, cullDist: 92, shadowSize: 1024 }
   };
 
   class WebGLEngine {
@@ -469,7 +482,8 @@
       this.viewMat = global.Math3D.Mat4.create();
       this.modelMat = global.Math3D.Mat4.create();
       this.normMat = new Float32Array(9);
-
+      this.lightViewMat=Mat4.create();this.lightProjMat=Mat4.create();this.lightViewProjMat=Mat4.create();this._lightViewProjScratch=Mat4.create();
+      this.shadowSize=0;this.shadowFramebuffer=null;this.shadowTexture=null;this.shadowDepthBuffer=null;this.shadowEnabled=false;
       this.lPosBuf = new Float32Array(MAX_LIGHTS * 3);
       this.lColBuf = new Float32Array(MAX_LIGHTS * 3);
       this.lRngBuf = new Float32Array(MAX_LIGHTS);
@@ -511,6 +525,10 @@
         uModel: gl.getUniformLocation(this.prog, 'uModel'),
         uView: gl.getUniformLocation(this.prog, 'uView'),
         uProj: gl.getUniformLocation(this.prog, 'uProj'),
+        uLightViewProj: gl.getUniformLocation(this.prog, 'uLightViewProj'),
+        uShadowMap: gl.getUniformLocation(this.prog, 'uShadowMap'),
+        uShadowTexel: gl.getUniformLocation(this.prog, 'uShadowTexel'),
+        uShadowEnabled: gl.getUniformLocation(this.prog, 'uShadowEnabled'),
         uNormalMat: gl.getUniformLocation(this.prog, 'uNormalMat'),
         uUVScale: gl.getUniformLocation(this.prog, 'uUVScale'),
         uTex: gl.getUniformLocation(this.prog, 'uTex'),
@@ -543,6 +561,9 @@
         uLightRange: gl.getUniformLocation(this.prog, 'uLightRange')
       };
 
+      this.shadowProg=gl.createProgram();gl.attachShader(this.shadowProg,compileShader(gl,gl.VERTEX_SHADER,SHADOW_VERT));gl.attachShader(this.shadowProg,compileShader(gl,gl.FRAGMENT_SHADER,SHADOW_FRAG));gl.linkProgram(this.shadowProg);
+      if(!gl.getProgramParameter(this.shadowProg,gl.LINK_STATUS))throw new Error('Shadow shader link error: '+gl.getProgramInfoLog(this.shadowProg));
+      this.shadowLoc={aPos:gl.getAttribLocation(this.shadowProg,'aPos'),uModel:gl.getUniformLocation(this.shadowProg,'uModel'),uLightViewProj:gl.getUniformLocation(this.shadowProg,'uLightViewProj')};this._initShadowResources();
       // Particle shader
       this.pProg = gl.createProgram();
       gl.attachShader(this.pProg, compileShader(gl, gl.VERTEX_SHADER, PART_VERT));
@@ -584,11 +605,13 @@
       }
     }
 
+    _initShadowResources(){const gl=this.gl,size=QUALITY_PRESETS[this.quality].shadowSize;if(this.shadowFramebuffer)gl.deleteFramebuffer(this.shadowFramebuffer);if(this.shadowTexture)gl.deleteTexture(this.shadowTexture);if(this.shadowDepthBuffer)gl.deleteRenderbuffer(this.shadowDepthBuffer);this.shadowFramebuffer=gl.createFramebuffer();this.shadowTexture=gl.createTexture();this.shadowDepthBuffer=gl.createRenderbuffer();this.shadowSize=size;gl.bindTexture(gl.TEXTURE_2D,this.shadowTexture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.bindRenderbuffer(gl.RENDERBUFFER,this.shadowDepthBuffer);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,size,size);gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadowFramebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.shadowTexture,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,this.shadowDepthBuffer);this.shadowEnabled=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindRenderbuffer(gl.RENDERBUFFER,null);}
     setQuality(q) {
       if (!QUALITY_PRESETS[q]) return;
       const tierChanged = q !== this.quality;
       const texTierChanged = tierChanged;
       this.quality = q;
+      if (tierChanged && !this.contextLost) this._initShadowResources();
       if (texTierChanged && !this.contextLost) {
         if (global.Textures.disposeMaterialLibrary && this.matLib) {
           global.Textures.disposeMaterialLibrary(this.gl, this.matLib);
@@ -667,6 +690,10 @@
       }
       if (this.prog) this.gl.deleteProgram(this.prog);
       if (this.pProg) this.gl.deleteProgram(this.pProg);
+      if (this.shadowProg) this.gl.deleteProgram(this.shadowProg);
+      if (this.shadowFramebuffer) this.gl.deleteFramebuffer(this.shadowFramebuffer);
+      if (this.shadowTexture) this.gl.deleteTexture(this.shadowTexture);
+      if (this.shadowDepthBuffer) this.gl.deleteRenderbuffer(this.shadowDepthBuffer);
     }
 
     addMesh(opts) {
@@ -693,6 +720,7 @@
         keepVisible: !!opts.keepVisible,
         visible: opts.visible !== false,
         id: opts.id || null,
+        castsShadow: opts.castsShadow !== false,
         update: opts.update || null
       };
       this.meshes.push(m);
@@ -728,7 +756,6 @@
       const { Mat4 } = global.Math3D;
 
       gl.clearColor(this.fogColor[0], this.fogColor[1], this.fogColor[2], 1.0);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
       Mat4.lookAt(
         this.viewMat,
@@ -742,6 +769,9 @@
         if (this.meshes[i].update) this.meshes[i].update(this.meshes[i], time, dt);
       }
 
+      const shadowActive=this.shadowEnabled&&flash&&flash.intensity>0.04&&flash.range>1.0;
+      if(shadowActive){const dl=Math.hypot(flash.dx,flash.dy,flash.dz)||1;Mat4.lookAt(this.lightViewMat,flash.x,flash.y,flash.z,flash.x+flash.dx/dl,flash.y+flash.dy/dl,flash.z+flash.dz/dl,0,1,0);Mat4.perspective(this.lightProjMat,1.92,1.0,0.10,Math.max(2.0,flash.range));multiplyMat4(this.lightViewProjMat,this.lightProjMat,this.lightViewMat);gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadowFramebuffer);gl.viewport(0,0,this.shadowSize,this.shadowSize);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.shadowProg);gl.uniformMatrix4fv(this.shadowLoc.uLightViewProj,false,this.lightViewProjMat);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);gl.depthMask(true);gl.colorMask(true,true,true,true);gl.disable(gl.BLEND);gl.enableVertexAttribArray(this.shadowLoc.aPos);let lastShadowGeo=null;for(let si=0;si<this.meshes.length;si++){const m=this.meshes[si];if(!m.visible||m.castsShadow===false||m.unlit||m.alpha<0.99||m.additive)continue;const g=this.geos[m.geo]||this.geos.box;if(g!==lastShadowGeo){gl.bindBuffer(gl.ARRAY_BUFFER,g.vbo);gl.vertexAttribPointer(this.shadowLoc.aPos,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ibo);lastShadowGeo=g;}Mat4.fromTRS(this.modelMat,m.pos[0],m.pos[1],m.pos[2],m.rot[0],m.rot[1],m.rot[2],m.scale[0],m.scale[1],m.scale[2]);gl.uniformMatrix4fv(this.shadowLoc.uModel,false,this.modelMat);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_SHORT,0);}gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
+      gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       // Select nearest active lights using pooled array (zero GC churn)
       const activeLights = this._lightPool;
       activeLights.length = 0;
@@ -781,6 +811,7 @@
       gl.useProgram(this.prog);
       gl.uniformMatrix4fv(this.loc.uView, false, this.viewMat);
       gl.uniformMatrix4fv(this.loc.uProj, false, this.projMat);
+      gl.uniformMatrix4fv(this.loc.uLightViewProj,false,shadowActive?this.lightViewProjMat:this._lightViewProjScratch);gl.uniform1f(this.loc.uShadowEnabled,shadowActive?1.0:0.0);gl.uniform2f(this.loc.uShadowTexel,1.0/this.shadowSize,1.0/this.shadowSize);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.shadowTexture);gl.uniform1i(this.loc.uShadowMap,3);gl.activeTexture(gl.TEXTURE0);
       gl.uniform3f(this.loc.uCamPos, cam.x, cam.y, cam.z);
       gl.uniform3f(this.loc.uAmbient, this.ambient[0], this.ambient[1], this.ambient[2]);
       gl.uniform3f(this.loc.uFogColor, this.fogColor[0], this.fogColor[1], this.fogColor[2]);
