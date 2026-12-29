@@ -305,7 +305,53 @@
         x.fillStyle = g;
         x.fillRect(sx, 0, w, len);
       }
-      drawCracks(x, sz, sz, 2310, 9, 0.48);
+
+      // New layered mineral bloom, water tide marks and worn aggregate.
+      // All details are deterministic and generated at the selected quality tier.
+      for (let i = 0; i < Math.max(18, Math.floor(sz / 9)); i++) {
+        const px = rnd() * sz, py = rnd() * sz;
+        const radius = sz * (0.018 + rnd() * 0.055);
+        const bloom = x.createRadialGradient(px, py, radius * 0.08, px, py, radius);
+        const warm = rnd() > 0.68;
+        bloom.addColorStop(0, warm ? 'rgba(112,72,43,0.20)' : 'rgba(126,148,164,0.16)');
+        bloom.addColorStop(0.48, warm ? 'rgba(72,52,39,0.11)' : 'rgba(91,112,128,0.10)');
+        bloom.addColorStop(1, 'rgba(18,24,32,0)');
+        x.fillStyle = bloom;
+        x.fillRect(px - radius, py - radius, radius * 2, radius * 2);
+      }
+
+      // Fine vertical lime deposits around damp seams.
+      for (let i = 0; i < 22; i++) {
+        const sx = rnd() * sz;
+        const top = rnd() * sz * 0.72;
+        const len = sz * (0.08 + rnd() * 0.34);
+        const width = 1 + rnd() * Math.max(2, sz * 0.012);
+        const deposit = x.createLinearGradient(sx, top, sx + width, top + len);
+        deposit.addColorStop(0, 'rgba(174,184,177,0.13)');
+        deposit.addColorStop(0.55, 'rgba(116,132,128,0.07)');
+        deposit.addColorStop(1, 'rgba(116,132,128,0)');
+        x.fillStyle = deposit;
+        x.fillRect(sx, top, width, len);
+      }
+
+      // Low-contrast horizontal waterline and chipped concrete edges.
+      const tide = x.createLinearGradient(0, sz * 0.68, 0, sz * 0.86);
+      tide.addColorStop(0, 'rgba(8,12,17,0)');
+      tide.addColorStop(0.5, 'rgba(7,11,15,0.19)');
+      tide.addColorStop(1, 'rgba(8,12,17,0)');
+      x.fillStyle = tide;
+      x.fillRect(0, sz * 0.68, sz, sz * 0.18);
+
+      for (let i = 0; i < Math.max(24, Math.floor(sz / 5)); i++) {
+        const px = rnd() * sz, py = rnd() * sz;
+        const r = 0.6 + rnd() * Math.max(1.2, sz * 0.004);
+        x.fillStyle = rnd() > 0.52 ? 'rgba(5,8,12,0.20)' : 'rgba(177,185,190,0.12)';
+        x.beginPath();
+        x.ellipse(px, py, r * 1.8, r, rnd() * Math.PI, 0, Math.PI * 2);
+        x.fill();
+      }
+
+      drawCracks(x, sz, sz, 2310, 12, 0.42);
       drawMicroGrain(x, sz, sz, 2319, 0.25, 2);
       t.concrete = up(c, true, 'concrete');
     }
