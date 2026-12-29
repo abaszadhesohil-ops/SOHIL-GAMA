@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android:
@@ -26,6 +26,39 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Import Subject 09 GLB and offline renderer
+        if: github.ref_name == 'upgrade/last-station-quality-pass'
+        env:
+          MONSTER_GLB_URL: https://v3b.fal.media/files/b/0ab856cf/m57lOORZU0-R_P0XQQ2UR_bruh_im_dead_fr_fr.glb
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/game/models app/src/main/assets/game/vendor
+          if [ ! -s app/src/main/assets/game/models/horror_monster.glb ]; then
+            curl -fL --retry 3 --connect-timeout 20 "$MONSTER_GLB_URL" -o app/src/main/assets/game/models/horror_monster.glb
+          fi
+          if [ ! -s app/src/main/assets/game/vendor/three.min.js ]; then
+            curl -fL --retry 3 --connect-timeout 20 https://cdnjs.cloudflare.com/ajax/libs/three.js/0.128.0/three.min.js -o app/src/main/assets/game/vendor/three.min.js
+          fi
+          if [ ! -s app/src/main/assets/game/vendor/GLTFLoader.js ]; then
+            curl -fL --retry 3 --connect-timeout 20 https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js -o app/src/main/assets/game/vendor/GLTFLoader.js
+          fi
+          python3 - <<'PY'
+          import os, struct
+          p = "app/src/main/assets/game/models/horror_monster.glb"
+          with open(p, "rb") as f:
+              magic, version, length = struct.unpack("<III", f.read(12))
+          assert magic == 0x46546C67 and version == 2 and length == os.path.getsize(p), "Invalid GLB"
+          for p in ("app/src/main/assets/game/vendor/three.min.js", "app/src/main/assets/game/vendor/GLTFLoader.js"):
+              assert os.path.getsize(p) > 1000, "Missing Three.js runtime: " + p
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/game/models/horror_monster.glb app/src/main/assets/game/vendor/three.min.js app/src/main/assets/game/vendor/GLTFLoader.js
+          if ! git diff --cached --quiet; then
+            git commit -m "feat(monster): import animated Subject 09 GLB runtime"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Validate game JavaScript
         run: |
