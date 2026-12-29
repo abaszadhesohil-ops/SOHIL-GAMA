@@ -98,31 +98,38 @@
 
   /* Seamless Sobel 3x3 Tangent-Space Normal Map Generator from Diffuse Luminance */
   function buildNormalCanvas(srcCanvas, targetSz, strength = 2.0) {
-    const tmp = makeCanvas(targetSz, targetSz);
+    // Preserve the source texture's aspect ratio. The battery label is 2:1;
+    // forcing it into a square normal map stretched its relief and misaligned detail.
+    const aspect = srcCanvas.height / Math.max(1, srcCanvas.width);
+    const targetW = targetSz;
+    const rawH = Math.max(1, Math.round(targetSz * aspect));
+    const targetH = Math.max(1, 2 ** Math.round(Math.log2(rawH)));
+    const tmp = makeCanvas(targetW, targetH);
     const tctx = tmp.getContext('2d');
-    tctx.drawImage(srcCanvas, 0, 0, targetSz, targetSz);
-    const src = tctx.getImageData(0, 0, targetSz, targetSz).data;
-    const outImg = tctx.createImageData(targetSz, targetSz);
+    tctx.drawImage(srcCanvas, 0, 0, targetW, targetH);
+    const src = tctx.getImageData(0, 0, targetW, targetH).data;
+    const outImg = tctx.createImageData(targetW, targetH);
     const dst = outImg.data;
-    const mask = targetSz - 1; // targetSz is strict Power-Of-Two for fast wrapping
+    const maskX = targetW - 1;
+    const maskY = targetH - 1;
 
     const lum = (x, y) => {
-      const idx = (((y & mask) * targetSz) + (x & mask)) * 4;
+      const idx = (((y & maskY) * targetW) + (x & maskX)) * 4;
       return (src[idx] * 0.299 + src[idx + 1] * 0.587 + src[idx + 2] * 0.114) / 255.0;
     };
 
-    for (let y = 0; y < targetSz; y++) {
-      for (let x = 0; x < targetSz; x++) {
+    for (let y = 0; y < targetH; y++) {
+      for (let x = 0; x < targetW; x++) {
         const tl = lum(x - 1, y - 1), tc = lum(x, y - 1), tr = lum(x + 1, y - 1);
         const ml = lum(x - 1, y),                        mr = lum(x + 1, y);
         const bl = lum(x - 1, y + 1), bc = lum(x, y + 1), br = lum(x + 1, y + 1);
         const dx = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
         const dy = (bl + 2 * bc + br) - (tl + 2 * tc + tr);
-        let nx = -dx * strength;
-        let ny = -dy * strength;
-        let nz = 1.0;
+        const nx = -dx * strength;
+        const ny = -dy * strength;
+        const nz = 1.0;
         const inv = 1.0 / Math.hypot(nx, ny, nz);
-        const oi = (y * targetSz + x) * 4;
+        const oi = (y * targetW + x) * 4;
         dst[oi]     = Math.max(0, Math.min(255, Math.round((nx * inv * 0.5 + 0.5) * 255)));
         dst[oi + 1] = Math.max(0, Math.min(255, Math.round((ny * inv * 0.5 + 0.5) * 255)));
         dst[oi + 2] = Math.max(0, Math.min(255, Math.round((nz * inv * 0.5 + 0.5) * 255)));
