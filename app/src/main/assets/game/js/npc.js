@@ -40,6 +40,26 @@
       eyeR:   add([0.055,  1.68, 0.12], [0.032, 0.026, 0.022], { geo: 'sphere', tex: 'white', color: [0.08, 0.06, 0.05] })
     };
 
+    // Role-specific low-poly costume layers: these are light-weight meshes, not flat sprites.
+    if (cfg.style === 'mechanic') {
+      p.workVest = add([0, 1.12, 0.145], [0.35, 0.48, 0.035], { geo: 'box', tex: 'woodCounter', color: [0.17, 0.29, 0.20], roughness: 0.86 });
+      p.vestStripeL = add([-0.105, 1.12, 0.168], [0.045, 0.43, 0.018], { geo: 'box', tex: 'white', color: [0.86, 0.68, 0.25], emissive: [0.08, 0.05, 0.01] });
+      p.vestStripeR = add([0.105, 1.12, 0.168], [0.045, 0.43, 0.018], { geo: 'box', tex: 'white', color: [0.86, 0.68, 0.25], emissive: [0.08, 0.05, 0.01] });
+      p.toolBelt = add([0, 0.82, 0.02], [0.43, 0.09, 0.30], { geo: 'box', tex: 'trainSteel', color: [0.12, 0.14, 0.13], metallic: 0.32 });
+      p.toolPouch = add([0.22, 0.79, 0.12], [0.12, 0.17, 0.10], { geo: 'box', tex: 'rustPipe', color: [0.32, 0.22, 0.13] });
+      p.capTop = add([0, 1.84, -0.015], [0.25, 0.095, 0.24], { geo: 'sphere', tex: 'concrete', color: cfg.hatColor || [0.12, 0.18, 0.15] });
+      p.capBrim = add([0, 1.80, 0.12], [0.27, 0.035, 0.16], { geo: 'box', tex: 'concrete', color: [0.10, 0.15, 0.12] });
+    } else if (cfg.style === 'guard') {
+      p.uniformPanel = add([0, 1.12, 0.145], [0.34, 0.48, 0.035], { geo: 'box', tex: 'trainSteel', color: [0.12, 0.19, 0.30], roughness: 0.72 });
+      p.uniformPiping = add([0, 1.40, 0.17], [0.34, 0.035, 0.025], { geo: 'box', tex: 'brassKey', color: [0.86, 0.66, 0.25], metallic: 0.68 });
+      p.badge = add([0.105, 1.27, 0.178], [0.09, 0.12, 0.025], { geo: 'box', tex: 'brassKey', color: [0.94, 0.76, 0.34], emissive: [0.12, 0.07, 0.02] });
+      p.shoulderL = add([-0.25, 1.43, 0], [0.18, 0.09, 0.19], { geo: 'box', tex: 'trainSteel', color: [0.14, 0.22, 0.34] });
+      p.shoulderR = add([0.25, 1.43, 0], [0.18, 0.09, 0.19], { geo: 'box', tex: 'trainSteel', color: [0.14, 0.22, 0.34] });
+      p.capTop = add([0, 1.84, -0.015], [0.25, 0.095, 0.24], { geo: 'sphere', tex: 'trainSteel', color: cfg.hatColor || [0.08, 0.13, 0.22] });
+      p.capBrim = add([0, 1.80, 0.13], [0.28, 0.035, 0.16], { geo: 'box', tex: 'trainSteel', color: [0.08, 0.12, 0.19] });
+      p.capBadge = add([0, 1.84, 0.225], [0.075, 0.045, 0.018], { geo: 'box', tex: 'brassKey', color: [0.90, 0.72, 0.30], emissive: [0.10, 0.06, 0.01] });
+    }
+
     if (cfg.lamp) {
       engine.addLight({ pos: [x, 1.75, z + 0.65], color: cfg.lampColor || [1.0, 0.82, 0.52], range: 4.8 });
     }
