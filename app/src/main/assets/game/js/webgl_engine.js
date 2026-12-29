@@ -5,7 +5,7 @@
   const MAX_LIGHTS = 16;
   function multiplyMat4(o,a,b){for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
   const SHADOW_VERT=`attribute vec3 aPos;uniform mat4 uModel;uniform mat4 uLightViewProj;void main(){gl_Position=uLightViewProj*uModel*vec4(aPos,1.0);}`;
-  const SHADOW_FRAG=`precision mediump float;vec4 packDepth(float d){const vec4 s=vec4(16777216.0,65536.0,256.0,1.0);const vec4 m=vec4(0.0,0.00390625,0.00390625,0.00390625);vec4 p=fract(d*s);p-=p.xxyz*m;return p;}void main(){gl_FragColor=packDepth(gl_FragCoord.z);}`;
+  const SHADOW_FRAG=`precision mediump float;vec4 packDepth(float d){vec2 e=fract(d*vec2(1.0,256.0));e.x-=e.y/256.0;return vec4(e,0.0,1.0);}void main(){gl_FragColor=packDepth(gl_FragCoord.z);}`;
 
   const VERT_SRC = `
     attribute vec3 aPos;
@@ -82,7 +82,7 @@
     uniform vec3 uLightColor[${MAX_LIGHTS}];
     uniform float uLightRange[${MAX_LIGHTS}];
 
-    float unpackShadowDepth(vec4 c){return dot(c,vec4(1.0/16777216.0,1.0/65536.0,1.0/256.0,1.0));}
+    float unpackShadowDepth(vec4 c){return c.r+c.g/256.0;}
     float sampleSoftShadow(vec3 N,vec3 L){if(uShadowEnabled<0.5||vShadowCoord.w<=0.0)return 1.0;vec3 p=vShadowCoord.xyz/vShadowCoord.w*0.5+0.5;if(p.x<=0.002||p.x>=0.998||p.y<=0.002||p.y>=0.998||p.z<=0.0||p.z>=1.0)return 1.0;float bias=max(0.0012*(1.0-dot(N,L)),0.00035);float vis=0.0;for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){vec2 o=vec2(float(x),float(y))*uShadowTexel;float z=unpackShadowDepth(texture2D(uShadowMap,p.xy+o));vis+=(p.z-bias<=z)?1.0:0.0;}}return mix(0.62,1.0,vis/9.0);}
     ${hasDerivatives ? `
     vec3 perturbNormal(vec3 N, vec3 pos, vec2 uv) {
@@ -771,7 +771,7 @@
 
       const shadowActive=this.shadowEnabled&&flash&&flash.intensity>0.04&&flash.range>1.0;
       if(shadowActive){const dl=Math.hypot(flash.dx,flash.dy,flash.dz)||1;Mat4.lookAt(this.lightViewMat,flash.x,flash.y,flash.z,flash.x+flash.dx/dl,flash.y+flash.dy/dl,flash.z+flash.dz/dl,0,1,0);Mat4.perspective(this.lightProjMat,1.92,1.0,0.10,Math.max(2.0,flash.range));multiplyMat4(this.lightViewProjMat,this.lightProjMat,this.lightViewMat);gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadowFramebuffer);gl.viewport(0,0,this.shadowSize,this.shadowSize);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.shadowProg);gl.uniformMatrix4fv(this.shadowLoc.uLightViewProj,false,this.lightViewProjMat);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);gl.depthMask(true);gl.colorMask(true,true,true,true);gl.disable(gl.BLEND);gl.enableVertexAttribArray(this.shadowLoc.aPos);let lastShadowGeo=null;for(let si=0;si<this.meshes.length;si++){const m=this.meshes[si];if(!m.visible||m.castsShadow===false||m.unlit||m.alpha<0.99||m.additive)continue;const g=this.geos[m.geo]||this.geos.box;if(g!==lastShadowGeo){gl.bindBuffer(gl.ARRAY_BUFFER,g.vbo);gl.vertexAttribPointer(this.shadowLoc.aPos,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ibo);lastShadowGeo=g;}Mat4.fromTRS(this.modelMat,m.pos[0],m.pos[1],m.pos[2],m.rot[0],m.rot[1],m.rot[2],m.scale[0],m.scale[1],m.scale[2]);gl.uniformMatrix4fv(this.shadowLoc.uModel,false,this.modelMat);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_SHORT,0);}gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
-      gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.clearColor(this.fogColor[0],this.fogColor[1],this.fogColor[2],1.0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       // Select nearest active lights using pooled array (zero GC churn)
       const activeLights = this._lightPool;
       activeLights.length = 0;
