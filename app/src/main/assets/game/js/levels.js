@@ -385,6 +385,8 @@
     addStorageCrate(interactables, engine, colliders, 'stash_ch3', 5.4, 9.6);
     addLocker(interactables, engine, colliders, 'locker_ch3_a', 6.8, -11.5, -Math.PI / 2);
     addLocker(interactables, engine, colliders, 'locker_ch3_b', 6.8, -1.5, -Math.PI / 2);
+    // Extra safe hiding point near the spawn so first-time players can learn the stealth loop.
+    addLocker(interactables, engine, colliders, 'locker_ch3_c', 6.8, 13.0, -Math.PI / 2);
 
     interactables.push({ id: 'sadagheh_ch3', type: 'coinbox', label: 'انداختن سکه در صندوق صدقه', x: 2.35, y: 1.18, z: 5.8, radius: 2.6 });
     interactables.push({
@@ -417,8 +419,13 @@
       enemyConfig: {
         start: [-2.4, 0, -14.5],
         waypoints: [[-2.4, -14.5], [-2.2, -3.5], [1.6, -6.5], [-2.2, 6.0]],
-        patrolSpeed: 1.65,
-        chaseSpeed: 3.25
+        // Chapter 3 is the first full stealth encounter: keep pressure readable, not punishing.
+        patrolSpeed: 1.35,
+        investigateSpeed: 2.0,
+        chaseSpeed: 2.85,
+        sightRange: 13.0,
+        hearingRange: 11.5,
+        catchDist: 1.05
       },
       cutscene: {
         id: 'cs_ch3_reveal',
