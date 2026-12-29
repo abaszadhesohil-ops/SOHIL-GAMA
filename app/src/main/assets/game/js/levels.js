@@ -420,12 +420,12 @@
         start: [-2.4, 0, -14.5],
         waypoints: [[-2.4, -14.5], [-2.2, -3.5], [1.6, -6.5], [-2.2, 6.0]],
         // Chapter 3 is the first full stealth encounter: keep pressure readable, not punishing.
-        patrolSpeed: 1.35,
-        investigateSpeed: 2.0,
-        chaseSpeed: 2.85,
-        sightRange: 13.0,
-        hearingRange: 11.5,
-        catchDist: 1.05
+        patrolSpeed: 1.2,
+        investigateSpeed: 1.75,
+        chaseSpeed: 2.55,
+        sightRange: 11.8,
+        hearingRange: 10.2,
+        catchDist: 0.98
       },
       cutscene: {
         id: 'cs_ch3_reveal',
