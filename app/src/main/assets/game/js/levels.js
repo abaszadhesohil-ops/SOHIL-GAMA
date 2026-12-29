@@ -594,7 +594,8 @@
     addBox(engine, colliders, -15.4, 1.95, 4.5, 0.35, 3.9, 7.2, { tex: 'labWall' }, true);
     addBox(engine, colliders, -15.4, 1.95, -5.2, 0.35, 3.9, 6.2, { tex: 'labWall' }, true);
     addDoor(interactables, engine, colliders, unlocked, {
-      id: 'door_shop_storage', x: -15.4, z: -0.6, sx: 0.3, sy: 2.8, sz: 2.1,
+      // Match the full 3.0-unit wall opening so the locked slab has no visible side gaps.
+      id: 'door_shop_storage', x: -15.4, z: -0.6, sx: 0.3, sy: 2.8, sz: 2.88,
       label: 'باز کردن درِ انبار سوپرمارکت', requiresItem: 'shop_key',
       lockedMsg: 'درِ انبار قفل است! کلید انبار پشت پیشخوان صندوق است.'
     });
