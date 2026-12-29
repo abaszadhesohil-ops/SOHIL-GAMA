@@ -200,6 +200,7 @@
   }
 
   function render(cam, enemy, dt, time, player, colliders, engine) {
+    if (document.hidden) { hide(); return; }
     if (!ready || !renderer || !enemy || !enemy.active || !player) {
       hide();
       return;
