@@ -39,7 +39,9 @@
 
     uniform sampler2D uTex;
     uniform sampler2D uNormMap;
+    uniform sampler2D uRoughMap;
     uniform float uHasNorm;
+    uniform float uHasRough;
     uniform float uRoughness;
     uniform float uMetallic;
 
@@ -105,13 +107,14 @@
       ${hasDerivatives ? `if (uHasNorm > 0.5) N = perturbNormal(N, vWorldPos, vUV);` : ''}
       vec3 V = normalize(uCamPos - vWorldPos);
 
-      // Procedural wet-puddle roughness variation on horizontal floors (metro tiles, asphalt, lab floor)
-      float rough = clamp(uRoughness, 0.12, 0.96);
+      // Per-material roughness map + procedural wet-puddle roughness variation on horizontal floors
+      float rough = uHasRough > 0.5 ? texture2D(uRoughMap, vUV).r : uRoughness;
+      rough = clamp(rough, 0.10, 0.96);
       float puddleMask = 0.0;
-      if (abs(vNormal.y) > 0.85 && rough < 0.44) {
+      if (abs(vNormal.y) > 0.85 && rough < 0.46) {
         float pw = sin(vWorldPos.x * 1.15 + cos(vWorldPos.z * 0.92)) * cos(vWorldPos.z * 1.08 - sin(vWorldPos.x * 0.74));
-        puddleMask = smoothstep(0.18, 0.62, pw);
-        rough = mix(rough, 0.09, puddleMask * 0.85);
+        puddleMask = smoothstep(0.16, 0.62, pw);
+        rough = mix(rough, 0.08, puddleMask * 0.88);
       }
       float metal = clamp(uMetallic, 0.0, 1.0);
       vec3 F0 = mix(vec3(0.04), baseColor, metal);
@@ -138,24 +141,24 @@
         specAccum += vec3(0.9, 0.97, 1.0) * pow(max(dot(N, Hf), 0.0), specPow) * fb * specGain;
       }
 
-      // Dual-zone dynamic flashlight (warm-white hotspot core + cool scatter halo)
+      // Soft-edged dual-zone dynamic flashlight (warm-white hotspot core + gentle scatter halo)
       if (uFlashIntensity > 0.01) {
         vec3 toLight = uFlashPos - vWorldPos;
         float d = length(toLight);
         if (d < uFlashRange) {
           vec3 L = toLight / max(d, 0.001);
           float theta = dot(-L, normalize(uFlashDir));
-          float core = smoothstep(0.885, 0.986, theta);
-          float halo = smoothstep(0.71, 0.92, theta) * 0.48;
+          float core = smoothstep(0.84, 0.978, theta);
+          float halo = smoothstep(0.64, 0.90, theta) * 0.42;
           float spot = max(core, halo);
           float att = clamp(1.0 - d / uFlashRange, 0.0, 1.0);
           att = att * att * spot * uFlashIntensity;
           float diff = max(dot(N, L), 0.0);
-          vec3 fCol = mix(vec3(0.76, 0.89, 1.0), vec3(1.0, 0.96, 0.86), core);
-          totalLight += baseColor * kD * fCol * diff * att * 2.42;
+          vec3 fCol = mix(vec3(0.74, 0.87, 1.0), vec3(1.0, 0.94, 0.82), core);
+          totalLight += baseColor * kD * fCol * diff * att * 2.48;
           vec3 H = normalize(L + V);
           float nh = max(dot(N, H), 0.0);
-          specAccum += mix(fCol, F0 * 2.1, metal) * pow(nh, specPow) * att * specGain * 2.15;
+          specAccum += mix(fCol, F0 * 2.1, metal) * pow(nh, specPow) * att * specGain * 2.2;
         }
       }
 
@@ -176,8 +179,12 @@
         }
       }
 
-      // Subtle cool puddle darkening so wet patches pop with realistic sheen
+      // Subtle cool puddle darkening + gentle single-pass bloom shoulder on bright lights/emissives
       vec3 col = totalLight * (1.0 - puddleMask * 0.24) + specAccum + uEmissive;
+      float bright = max(col.r, max(col.g, col.b));
+      if (bright > 0.78) {
+        col += (col - vec3(0.55)) * 0.14 * clamp((bright - 0.78) * 1.6, 0.0, 1.0);
+      }
 
       // Controlled Schlick Fresnel wet/metallic grazing sheen
       float ndv = clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0);
@@ -349,19 +356,33 @@
     return buildGeo(gl, p, n, u, idx);
   }
 
-  function makeParticles(gl, count, bounds) {
-    const positions = new Float32Array(count * 3);
-    const speeds = new Float32Array(count);
-    for (let i = 0; i < count; i++) {
+  function makeParticles(gl, count, bounds, rawBaseCount) {
+    const base = rawBaseCount || count;
+    const allocatedCount = Math.max(count, Math.max(18, Math.floor(base * 1.65)));
+    const positions = new Float32Array(allocatedCount * 3);
+    const speeds = new Float32Array(allocatedCount);
+    for (let i = 0; i < allocatedCount; i++) {
       positions[i * 3] = bounds.minX + Math.random() * (bounds.maxX - bounds.minX);
       positions[i * 3 + 1] = bounds.minY + Math.random() * (bounds.maxY - bounds.minY);
       positions[i * 3 + 2] = bounds.minZ + Math.random() * (bounds.maxZ - bounds.minZ);
-      speeds[i] = 0.08 + Math.random() * 0.24;
+      speeds[i] = bounds.rain ? (-(5.8 + Math.random() * 4.4)) : (0.08 + Math.random() * 0.24);
     }
     const vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
-    return { vbo, positions, speeds, count, baseCount: count, bounds, color: bounds.color || [0.75, 0.85, 1.0], size: bounds.size || 2.5 };
+    return {
+      vbo,
+      positions,
+      speeds,
+      count: Math.min(allocatedCount, count),
+      allocatedCount,
+      rawBaseCount: base,
+      baseCount: count,
+      bounds,
+      rain: !!bounds.rain,
+      color: bounds.color || [0.75, 0.85, 1.0],
+      size: bounds.size || 2.5
+    };
   }
 
   const PART_VERT = `
@@ -424,6 +445,7 @@
       this.matLib = null;
       this.textures = null;
       this.normalMaps = {};
+      this.roughMaps = {};
       this.geos = null;
 
       this.fogColor = [0.028, 0.042, 0.072];
@@ -483,7 +505,9 @@
         uUVScale: gl.getUniformLocation(this.prog, 'uUVScale'),
         uTex: gl.getUniformLocation(this.prog, 'uTex'),
         uNormMap: gl.getUniformLocation(this.prog, 'uNormMap'),
+        uRoughMap: gl.getUniformLocation(this.prog, 'uRoughMap'),
         uHasNorm: gl.getUniformLocation(this.prog, 'uHasNorm'),
+        uHasRough: gl.getUniformLocation(this.prog, 'uHasRough'),
         uRoughness: gl.getUniformLocation(this.prog, 'uRoughness'),
         uMetallic: gl.getUniformLocation(this.prog, 'uMetallic'),
         uColor: gl.getUniformLocation(this.prog, 'uColor'),
@@ -535,16 +559,19 @@
         this.matLib = global.Textures.createMaterialLibrary(gl, this.quality);
         this.textures = this.matLib.diffuse;
         this.normalMaps = this.matLib.normals || {};
+        this.roughMaps = this.matLib.roughness || {};
       } else {
         this.textures = global.Textures.createTextures(gl, this.quality);
         this.normalMaps = {};
+        this.roughMaps = {};
       }
 
       // Restore particle GPU buffer seamlessly after Android WebGL context loss
       if (this.particles && this.particles.bounds) {
         const b = this.particles.bounds;
-        const cnt = this.particles.baseCount || this.particles.count;
-        this.particles = makeParticles(gl, cnt, b);
+        const raw = this.particles.rawBaseCount || this.particles.baseCount || this.particles.count;
+        const cnt = Math.max(18, Math.floor(raw * QUALITY_PRESETS[this.quality].particles));
+        this.particles = makeParticles(gl, cnt, b, raw);
       }
     }
 
@@ -566,10 +593,17 @@
           this.matLib = global.Textures.createMaterialLibrary(this.gl, this.quality);
           this.textures = this.matLib.diffuse;
           this.normalMaps = this.matLib.normals || {};
+          this.roughMaps = this.matLib.roughness || {};
         } else {
           this.textures = global.Textures.createTextures(this.gl, this.quality);
           this.normalMaps = {};
+          this.roughMaps = {};
         }
+      }
+      if (this.particles && this.particles.rawBaseCount) {
+        const scaled = Math.max(18, Math.floor(this.particles.rawBaseCount * QUALITY_PRESETS[q].particles));
+        this.particles.count = Math.min(this.particles.allocatedCount || scaled, scaled);
+        this.particles.baseCount = this.particles.count;
       }
       this.resize();
     }
@@ -683,7 +717,7 @@
     setParticles(bounds, baseCount) {
       if (this.particles) this.gl.deleteBuffer(this.particles.vbo);
       const count = Math.max(18, Math.floor(baseCount * QUALITY_PRESETS[this.quality].particles));
-      this.particles = makeParticles(this.gl, count, bounds);
+      this.particles = makeParticles(this.gl, count, bounds, baseCount);
     }
 
     render(time, dt, cam, flash) {
@@ -765,6 +799,7 @@
       gl.uniform1fv(this.loc.uLightRange, this.lRngBuf);
       gl.uniform1i(this.loc.uTex, 0);
       gl.uniform1i(this.loc.uNormMap, 1);
+      gl.uniform1i(this.loc.uRoughMap, 2);
 
       gl.enableVertexAttribArray(this.loc.aPos);
       gl.enableVertexAttribArray(this.loc.aNorm);
@@ -774,9 +809,11 @@
       transparent.length = 0;
       const cullDist2 = preset.cullDist * preset.cullDist;
       const useNorms = this.hasDeriv && this.quality !== 'LOW';
+      const useRough = this.quality !== 'LOW';
       let lastGeo = null;
       let lastTex = null;
       let lastNorm = null;
+      let lastRough = null;
 
       const drawMesh = (m) => {
         const g = this.geos[m.geo] || this.geos.box;
@@ -803,6 +840,13 @@
           gl.activeTexture(gl.TEXTURE0);
           lastNorm = normTex;
         }
+        const roughTex = (useRough && !m.unlit && this.roughMaps) ? (this.roughMaps[m.tex] || null) : null;
+        if (roughTex !== lastRough) {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, roughTex || tex);
+          gl.activeTexture(gl.TEXTURE0);
+          lastRough = roughTex;
+        }
         if (m.doubleSided) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE);
 
         Mat4.fromTRS(
@@ -817,6 +861,7 @@
         gl.uniformMatrix3fv(this.loc.uNormalMat, false, this.normMat);
         gl.uniform2f(this.loc.uUVScale, m.uvScale[0], m.uvScale[1]);
         gl.uniform1f(this.loc.uHasNorm, normTex ? 1.0 : 0.0);
+        gl.uniform1f(this.loc.uHasRough, roughTex ? 1.0 : 0.0);
         gl.uniform1f(this.loc.uRoughness, m.roughness);
         gl.uniform1f(this.loc.uMetallic, m.metallic);
         gl.uniform3f(this.loc.uColor, m.color[0], m.color[1], m.color[2]);
@@ -850,8 +895,16 @@
         drawMesh(m);
       }
 
-      // Transparent & Additive volumetric light-cone pass
+      // Transparent & Additive volumetric light-cone pass (sorted back-to-front)
       if (transparent.length > 0) {
+        if (transparent.length > 1) {
+          for (let i = 0; i < transparent.length; i++) {
+            const m = transparent[i];
+            const dx = m.pos[0] - cam.x, dy = m.pos[1] - cam.y, dz = m.pos[2] - cam.z;
+            m._td2 = dx * dx + dy * dy + dz * dz;
+          }
+          transparent.sort((a, b) => b._td2 - a._td2);
+        }
         gl.enable(gl.BLEND);
         gl.depthMask(false);
         for (let i = 0; i < transparent.length; i++) {
@@ -871,8 +924,16 @@
         for (let i = 0; i < pt.count; i++) {
           const k = i * 3;
           pt.positions[k + 1] += pt.speeds[i] * dt;
-          pt.positions[k] += Math.sin(time * 0.7 + i) * 0.05 * dt;
-          if (pt.positions[k + 1] > b.maxY) pt.positions[k + 1] = b.minY;
+          if (pt.rain) {
+            pt.positions[k] -= 0.45 * dt;
+            if (pt.positions[k + 1] < b.minY) {
+              pt.positions[k + 1] = b.maxY;
+              pt.positions[k] = b.minX + Math.random() * (b.maxX - b.minX);
+            }
+          } else {
+            pt.positions[k] += Math.sin(time * 0.7 + i) * 0.05 * dt;
+            if (pt.positions[k + 1] > b.maxY) pt.positions[k + 1] = b.minY;
+          }
         }
         gl.useProgram(this.pProg);
         gl.enable(gl.BLEND);
@@ -882,10 +943,10 @@
         gl.uniformMatrix4fv(this.pLoc.uProj, false, this.projMat);
         gl.uniform1f(this.pLoc.uSize, pt.size);
         gl.uniform3f(this.pLoc.uColor, pt.color[0], pt.color[1], pt.color[2]);
-        gl.uniform1f(this.pLoc.uAlpha, 0.36);
+        gl.uniform1f(this.pLoc.uAlpha, pt.rain ? 0.56 : 0.36);
 
         gl.bindBuffer(gl.ARRAY_BUFFER, pt.vbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, pt.positions);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, pt.positions.subarray(0, pt.count * 3));
         gl.enableVertexAttribArray(this.pLoc.aPos);
         gl.vertexAttribPointer(this.pLoc.aPos, 3, gl.FLOAT, false, 0, 0);
         gl.drawArrays(gl.POINTS, 0, pt.count);

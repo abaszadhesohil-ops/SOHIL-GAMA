@@ -14,6 +14,8 @@
   <div id="fx-scanlines"></div>
   <div id="fx-danger"></div>
   <div id="fx-camera-flash"></div>
+  <div id="fx-rain-glass" class="hidden" aria-hidden="true"></div>
+  <div id="fx-breath" class="hidden" aria-hidden="true"></div>
   <div id="fx-peek" class="hidden"><span>در حال دید زدن از شکاف در…</span></div>
   <div id="fx-hidden"><span>مخفی شده‌اید — آرام نفس بکشید</span></div>
   <div id="fx-cutscene" class="cutscene-overlay hidden" dir="rtl">
@@ -233,10 +235,10 @@
       </div>
       <div class="credits-body">
         <p><strong>آخرین ایستگاه — THE LAST STATION</strong></p>
-        <p>داستان و کارگردانی فضا: ماجرای معمایی و ترسناک آراد در ۶ فصل به‌هم‌پیوسته، ۴ شخصیت تعاملی، میان‌پرده‌های درون‌موتوری و ۲ پایان کاملاً متفاوت.</p>
-        <p>موتور گرافیکی: WebGL اختصاصی با ۴۵ تکسچر رویه‌ای PBR، نگاشت نرمال (Normal Mapping)، سایه تماسی، مدل‌های چندبخشی واقعی و هیولای «سوژه ۰۹».</p>
-        <p>فضاسازی ایرانی: کاشی‌کاری لعابی مترو، خیابان بارانی و سوپرمارکت شبانه سپهر، صندوق صدقه تعاملی، نقشه متروی تهران و کیوسک شارژ بلیت.</p>
-        <p>سیستم صوتی: سنتز استریو سه‌بعدی با ریورب تونل، صدای باران و باد، گام‌های فلزی جهت‌دار سوژه ۰۹ و ضربان قلب پویا.</p>
+        <p>داستان و کارگردانی فضا: ماجرای معمایی و ترسناک آراد در جست‌وجوی خواهرش نیکی در ۶ فصل، ۴ شخصیت تعاملی، ۳ انتخاب سرنوشت‌ساز و ۲ پایان کاملاً متفاوت («سحر» و «قطار بعدی»).</p>
+        <p>موتور گرافیکی: WebGL1 اختصاصی با ۵۱ تکسچر رویه‌ای PBR، نگاشت نرمال و زبری (Normal / Roughness)، سایه تماسی، مدل‌های چندبخشی و «سوژه ۰۹».</p>
+        <p>فضاسازی ایرانی: کاشی‌کاری لعابی مترو، خیابان بارانی و سوپرمارکت شبانه سپهر، صندوق صدقه تعاملی، ساعت ۰۳:۱۷ و نقشه مترو.</p>
+        <p>سیستم صوتی: سنتز استریو سه‌بعدی با ریورب تونل، صدای باران، ترمز قطار، سه‌تا ضربه، زمزمه و لالایی سوژه ۰۹ و ضربان قلب پویا.</p>
         <p class="credits-note">یادداشت منابع سه‌بعدی (آماده جایگزینی با فایل‌های GLB): در صورت افزودن مدل‌های CC BY 4.0 معرفی‌شده در پوشه models، اعتبار سازندگان (shloutto · Lagst · Alex Krush) طبق مجوز حفظ خواهد شد. در نسخه فعلی همه مدل‌ها به‌صورت رویه‌ای داخل موتور ساخته شده‌اند.</p>
       </div>
       <div class="puzzle-footer">
@@ -501,8 +503,9 @@
   <section id="screen-fail" class="screen modal-bg hidden">
     <div class="panel-card fail-card">
       <div class="puzzle-kicker danger">ارتباط قطع شد</div>
-      <h2 class="puzzle-title">موجود مرموز شما را پیدا کرد!</h2>
-      <p class="credits-body">با نشستن صدای قدم‌هایتان را کمتر کنید و وقتی صدای ضربان قلب بلند شد، درون کمدهای فلزی پنهان شوید.</p>
+      <h2 class="puzzle-title" id="fail-title">موجود مرموز شما را پیدا کرد!</h2>
+      <p class="credits-body" id="fail-tip">با نشستن صدای قدم‌هایتان را کمتر کنید و وقتی صدای ضربان قلب بلند شد، درون کمدهای فلزی پنهان شوید.</p>
+      <p class="credits-note hidden" id="fail-whisper"></p>
       <div class="pause-actions">
         <button class="btn-primary" id="btn-retry">تلاش مجدد از چک‌پوینت</button>
         <button class="btn-ghost" id="btn-fail-menu">منوی اصلی</button>

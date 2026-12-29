@@ -88,11 +88,17 @@
     shopSign:     { roughness: 0.28, metallic: 0.25, normalStrength: 0.65 },
     roadSign:     { roughness: 0.38, metallic: 0.62, normalStrength: 1.05 },
     carPaint:     { roughness: 0.26, metallic: 0.78, normalStrength: 1.25 },
-    monsterBarrel:{ roughness: 0.56, metallic: 0.66, normalStrength: 3.15 },
     batteryLabel: { roughness: 0.28, metallic: 0.58, normalStrength: 0.85 },
     brassKey:     { roughness: 0.22, metallic: 0.94, normalStrength: 1.35 },
     shelfGoods:   { roughness: 0.44, metallic: 0.16, normalStrength: 1.15 },
     woodCounter:  { roughness: 0.66, metallic: 0.04, normalStrength: 1.85 },
+    nikiFace:     { roughness: 0.42, metallic: 0.02, normalStrength: 1.45 },
+    wetHair:      { roughness: 0.22, metallic: 0.08, normalStrength: 2.25 },
+    yellowPack:   { roughness: 0.78, metallic: 0.02, normalStrength: 2.05 },
+    clothDark:    { roughness: 0.88, metallic: 0.01, normalStrength: 1.75 },
+    clockFace:    { roughness: 0.28, metallic: 0.12, normalStrength: 0.75 },
+    glassPanel:   { roughness: 0.08, metallic: 0.18, normalStrength: 0.55 },
+    debrisPaper:  { roughness: 0.90, metallic: 0.0,  normalStrength: 1.35 },
     default:      { roughness: 0.58, metallic: 0.08, normalStrength: 0.0 }
   };
 
@@ -133,6 +139,25 @@
     return tmp;
   }
 
+  /* Procedural Roughness Map derived from diffuse luminance + micro wear */
+  function buildRoughnessCanvas(srcCanvas, targetSz, baseRough = 0.55) {
+    const tmp = makeCanvas(targetSz, targetSz);
+    const tctx = tmp.getContext('2d');
+    tctx.drawImage(srcCanvas, 0, 0, targetSz, targetSz);
+    const img = tctx.getImageData(0, 0, targetSz, targetSz);
+    const d = img.data;
+    const base = Math.max(0.08, Math.min(0.96, baseRough));
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255.0;
+      // Darker crevices/grime tend to be rougher; bright polished spots/wet streaks smoother
+      const r = Math.max(0.06, Math.min(0.98, base + (0.48 - lum) * 0.34));
+      const v = Math.round(r * 255);
+      d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+    }
+    tctx.putImageData(img, 0, 0);
+    return tmp;
+  }
+
   function disposeTextures(gl, texMap) {
     if (!texMap) return;
     Object.keys(texMap).forEach((k) => {
@@ -144,6 +169,7 @@
     if (!lib) return;
     disposeTextures(gl, lib.diffuse);
     disposeTextures(gl, lib.normals);
+    disposeTextures(gl, lib.roughness);
   }
 
   /* Multi-octave surface grime, micro-grain, and ambient speckle */
@@ -209,13 +235,20 @@
     const maxAniso = (quality === 'LOW') ? 1 : (quality === 'MEDIUM') ? 4 : 8;
     const sz = (quality === 'LOW') ? 256 : (quality === 'MEDIUM') ? 512 : 1024;
     const normSz = (quality === 'LOW') ? 0 : (quality === 'MEDIUM') ? 256 : 512;
+    const roughSz = (quality === 'LOW') ? 0 : (quality === 'MEDIUM') ? 128 : 256;
     const t = {};
     const normals = {};
+    const roughness = {};
     const up = (c, rep = true, key = null) => {
       const tex = uploadTexture(gl, c, rep, aniso, maxAniso);
-      if (key && normSz > 0 && MATERIALS[key] && MATERIALS[key].normalStrength > 0.35) {
-        const nc = buildNormalCanvas(c, normSz, MATERIALS[key].normalStrength);
+      const meta = key && MATERIALS[key];
+      if (meta && normSz > 0 && meta.normalStrength > 0.35) {
+        const nc = buildNormalCanvas(c, normSz, meta.normalStrength);
         normals[key] = uploadTexture(gl, nc, rep, aniso, Math.min(2, maxAniso));
+      }
+      if (meta && roughSz > 0) {
+        const rc = buildRoughnessCanvas(c, roughSz, meta.roughness);
+        roughness[key] = uploadTexture(gl, rc, rep, aniso, 1);
       }
       return tex;
     };
@@ -1491,57 +1524,7 @@
       t.carPaint = up(c, true, 'carPaint');
     }
 
-    // 41. MONSTER BIO-CANISTER / JERRYCAN BARREL TEXTURE (512x512 POT)
-    {
-      const c = makeCanvas(512, 512), x = c.getContext('2d');
-      const g = x.createLinearGradient(0, 0, 512, 512);
-      g.addColorStop(0, '#3a4236');
-      g.addColorStop(0.5, '#2b3029');
-      g.addColorStop(1, '#1e201e');
-      x.fillStyle = g;
-      x.fillRect(0, 0, 512, 512);
-      // Pressed corrugated horizontal steel barrel ribs
-      for (let y = 52; y < 512; y += 92) {
-        const rg = x.createLinearGradient(0, y - 16, 0, y + 16);
-        rg.addColorStop(0, '#0f120e');
-        rg.addColorStop(0.45, '#626d58');
-        rg.addColorStop(1, '#151814');
-        x.fillStyle = rg;
-        x.fillRect(0, y - 16, 512, 32);
-      }
-      // Diagonal industrial hazard chevron band
-      x.save();
-      x.beginPath(); x.rect(0, 200, 512, 68); x.clip();
-      x.fillStyle = '#a87d1a'; x.fillRect(0, 200, 512, 68);
-      x.fillStyle = '#181410';
-      for (let i = -128; i < 640; i += 48) {
-        x.beginPath();
-        x.moveTo(i, 268); x.lineTo(i + 24, 268); x.lineTo(i + 68, 200); x.lineTo(i + 44, 200);
-        x.closePath(); x.fill();
-      }
-      x.restore();
-      // Stamped "09 BIO" stencil
-      x.fillStyle = 'rgba(220,196,158,0.62)';
-      x.font = 'bold 54px monospace';
-      x.textAlign = 'center';
-      x.fillText('09', 256, 152);
-      // Heavy corrosion, rust patches & dark oil drips
-      const rnd = seededRand(4101);
-      for (let i = 0; i < 38; i++) {
-        const rx = rnd() * 512, ry = rnd() * 512;
-        const rr = 12 + rnd() * 44;
-        const rg = x.createRadialGradient(rx, ry, 2, rx, ry, rr);
-        rg.addColorStop(0, i % 3 === 0 ? 'rgba(116,38,16,0.78)' : 'rgba(14,8,8,0.72)');
-        rg.addColorStop(1, 'rgba(0,0,0,0)');
-        x.fillStyle = rg;
-        x.beginPath(); x.arc(rx, ry, rr, 0, Math.PI * 2); x.fill();
-      }
-      drawRivets(x, [[28,28],[128,28],[256,28],[384,28],[484,28],[28,484],[256,484],[484,484]], 6, '#767a6c', '#090a08');
-      drawCracks(x, 512, 512, 4102, 12, 0.56);
-      t.monsterBarrel = up(c, true, 'monsterBarrel');
-    }
-
-    // 42. INDUSTRIAL LITHIUM BATTERY LABEL (256x128 POT)
+    // 41. INDUSTRIAL LITHIUM BATTERY LABEL (256x128 POT)
     {
       const c = makeCanvas(256, 128), x = c.getContext('2d');
       x.fillStyle = '#12151a';
@@ -1622,7 +1605,185 @@
       t.woodCounter = up(c, true, 'woodCounter');
     }
 
-    return { diffuse: t, normals };
+    // 46. SUBJECT 09 / NIKI FADED PALE GIRL FACE (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      const g = x.createRadialGradient(256, 240, 20, 256, 256, 270);
+      g.addColorStop(0, '#c8c2ba');
+      g.addColorStop(0.55, '#a49ea0');
+      g.addColorStop(1, '#555258');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 512, 512);
+      // Softly blurred shadowed eye hollows (eerie faded likeness)
+      [196, 316].forEach((ex) => {
+        const eg = x.createRadialGradient(ex, 226, 4, ex, 226, 48);
+        eg.addColorStop(0, 'rgba(14,12,18,0.92)');
+        eg.addColorStop(0.42, 'rgba(26,24,34,0.68)');
+        eg.addColorStop(1, 'rgba(90,84,88,0)');
+        x.fillStyle = eg;
+        x.beginPath(); x.ellipse(ex, 226, 48, 34, 0, 0, Math.PI * 2); x.fill();
+        // Faint glassy glint
+        x.fillStyle = 'rgba(220,235,255,0.28)';
+        x.beginPath(); x.arc(ex + 6, 220, 5, 0, Math.PI * 2); x.fill();
+      });
+      // Soft damp smudges & faint nose shadow
+      x.fillStyle = 'rgba(42,38,44,0.34)';
+      x.beginPath(); x.ellipse(256, 286, 18, 28, 0, 0, Math.PI * 2); x.fill();
+      // Slightly parted faded mouth
+      const mg = x.createLinearGradient(212, 344, 300, 358);
+      mg.addColorStop(0, 'rgba(52,32,38,0)');
+      mg.addColorStop(0.5, 'rgba(32,20,26,0.72)');
+      mg.addColorStop(1, 'rgba(52,32,38,0)');
+      x.fillStyle = mg;
+      x.beginPath(); x.ellipse(256, 350, 44, 14, 0, 0, Math.PI * 2); x.fill();
+      // Wet water/rain tear streaks
+      const rnd = seededRand(4601);
+      for (let i = 0; i < 16; i++) {
+        const sx = 140 + rnd() * 232;
+        x.strokeStyle = `rgba(38,44,54,${0.12 + rnd() * 0.22})`;
+        x.lineWidth = 2 + rnd() * 3;
+        x.beginPath(); x.moveTo(sx, 140 + rnd() * 110); x.lineTo(sx + (rnd() - 0.5) * 14, 380 + rnd() * 120); x.stroke();
+      }
+      drawMicroGrain(x, 512, 512, 4602, 0.14, 4);
+      t.nikiFace = up(c, false, 'nikiFace');
+    }
+
+    // 47. WET DARK CLINGING HAIR STRANDS (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#0c0d11';
+      x.fillRect(0, 0, 512, 512);
+      const rnd = seededRand(4701);
+      for (let i = 0; i < 240; i++) {
+        const sx = rnd() * 512;
+        const light = rnd() > 0.72;
+        x.strokeStyle = light ? `rgba(74,84,102,${0.25 + rnd() * 0.35})` : `rgba(18,20,26,${0.6 + rnd() * 0.35})`;
+        x.lineWidth = 1.5 + rnd() * 4;
+        x.beginPath();
+        x.moveTo(sx, 0);
+        x.bezierCurveTo(sx + (rnd() - 0.5) * 28, 170, sx + (rnd() - 0.5) * 28, 340, sx + (rnd() - 0.5) * 20, 512);
+        x.stroke();
+      }
+      t.wetHair = up(c, true, 'wetHair');
+    }
+
+    // 48. TORN YELLOW BACKPACK CANVAS FRAGMENT (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#c89a1c';
+      x.fillRect(0, 0, 512, 512);
+      const rnd = seededRand(4801);
+      // Woven nylon grid
+      x.fillStyle = 'rgba(0,0,0,0.08)';
+      for (let i = 0; i < 512; i += 6) {
+        x.fillRect(i, 0, 2, 512);
+        x.fillRect(0, i, 512, 2);
+      }
+      // Heavy grime, rain stains & dark mud near hem
+      const dirt = x.createLinearGradient(0, 0, 0, 512);
+      dirt.addColorStop(0, 'rgba(30,24,14,0.12)');
+      dirt.addColorStop(0.65, 'rgba(28,22,10,0.34)');
+      dirt.addColorStop(1, 'rgba(18,14,8,0.68)');
+      x.fillStyle = dirt;
+      x.fillRect(0, 0, 512, 512);
+      // Zipper seam & torn stitches
+      x.strokeStyle = '#2c261c';
+      x.lineWidth = 8;
+      x.beginPath(); x.moveTo(40, 180); x.lineTo(472, 180); x.stroke();
+      x.setLineDash([12, 10]);
+      x.strokeStyle = '#e8d08a';
+      x.lineWidth = 3;
+      x.beginPath(); x.moveTo(40, 198); x.lineTo(472, 198); x.stroke();
+      x.setLineDash([]);
+      // Scratches & frayed threads
+      for (let i = 0; i < 28; i++) {
+        x.strokeStyle = `rgba(38,28,12,${0.25 + rnd() * 0.4})`;
+        x.lineWidth = 1.5 + rnd() * 2.5;
+        const px = rnd() * 512, py = rnd() * 512;
+        x.beginPath(); x.moveTo(px, py); x.lineTo(px + (rnd() - 0.5) * 90, py + (rnd() - 0.5) * 60); x.stroke();
+      }
+      drawMicroGrain(x, 512, 512, 4802, 0.22, 6);
+      t.yellowPack = up(c, true, 'yellowPack');
+    }
+
+    // 49. WET DARK WOOL / COAT FABRIC (512x512 POT)
+    {
+      const c = makeCanvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#1f232b';
+      x.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 512; i += 4) {
+        x.fillStyle = i % 8 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.14)';
+        x.fillRect(i, 0, 2, 512);
+        x.fillRect(0, i, 512, 2);
+      }
+      drawCracks(x, 512, 512, 4901, 6, 0.16);
+      drawMicroGrain(x, 512, 512, 4902, 0.22, 0);
+      t.clothDark = up(c, true, 'clothDark');
+    }
+
+    // 50. ANALOG WALL CLOCK FACE SHOWING 03:17 (256x256 POT — Ch2 safe clue!)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      x.fillStyle = '#1e2228';
+      x.fillRect(0, 0, 256, 256);
+      x.fillStyle = '#ded8c8';
+      x.beginPath(); x.arc(128, 128, 108, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = '#2d3238'; x.lineWidth = 10; x.stroke();
+      for (let h = 0; h < 12; h++) {
+        const a = (h / 12) * Math.PI * 2 - Math.PI / 2;
+        x.strokeStyle = '#181a1f';
+        x.lineWidth = h % 3 === 0 ? 6 : 3;
+        x.beginPath();
+        x.moveTo(128 + Math.cos(a) * 82, 128 + Math.sin(a) * 82);
+        x.lineTo(128 + Math.cos(a) * 98, 128 + Math.sin(a) * 98);
+        x.stroke();
+      }
+      // Hour hand (03:17)
+      const ah = ((3 + 17 / 60) / 12) * Math.PI * 2 - Math.PI / 2;
+      x.strokeStyle = '#15181d'; x.lineWidth = 8; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(128, 128); x.lineTo(128 + Math.cos(ah) * 56, 128 + Math.sin(ah) * 56); x.stroke();
+      // Minute hand (17)
+      const am = (17 / 60) * Math.PI * 2 - Math.PI / 2;
+      x.strokeStyle = '#9e2420'; x.lineWidth = 5;
+      x.beginPath(); x.moveTo(128, 128); x.lineTo(128 + Math.cos(am) * 82, 128 + Math.sin(am) * 82); x.stroke();
+      x.fillStyle = '#15181d'; x.beginPath(); x.arc(128, 128, 7, 0, Math.PI * 2); x.fill();
+      t.clockFace = up(c, false, 'clockFace');
+    }
+
+    // 51. RAIN-STREAKED GLASS PANEL (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      x.fillStyle = 'rgba(130,175,210,0.22)';
+      x.fillRect(0, 0, 256, 256);
+      const rnd = seededRand(5101);
+      for (let i = 0; i < 42; i++) {
+        const sx = rnd() * 256, sy = rnd() * 256, ln = 24 + rnd() * 88;
+        x.strokeStyle = `rgba(210,235,255,${0.18 + rnd() * 0.32})`;
+        x.lineWidth = 1 + rnd() * 1.8;
+        x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx - 6, sy + ln); x.stroke();
+      }
+      t.glassPanel = up(c, true, 'glassPanel');
+    }
+
+    // 52. SCATTERED NEWSPAPER & TRASH DEBRIS (256x256 POT)
+    {
+      const c = makeCanvas(256, 256), x = c.getContext('2d');
+      x.clearRect(0, 0, 256, 256);
+      x.save();
+      x.translate(128, 128); x.rotate(0.24);
+      x.fillStyle = 'rgba(198,188,162,0.88)';
+      x.fillRect(-74, -56, 148, 112);
+      x.fillStyle = 'rgba(54,50,42,0.68)';
+      x.fillRect(-62, -44, 124, 16);
+      for (let y = -18; y < 44; y += 10) {
+        x.fillRect(-62, y, 56, 4);
+        x.fillRect(6, y, 56, 4);
+      }
+      x.restore();
+      t.debrisPaper = up(c, false, 'debrisPaper');
+    }
+
+    return { diffuse: t, normals, roughness };
   }
 
   function createTextures(gl, quality) {

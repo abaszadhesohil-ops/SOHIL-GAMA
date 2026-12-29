@@ -1,4 +1,4 @@
-/* THE LAST STATION - Interactive Multi-Stage Puzzle Modules (Persian Localized) */
+/* THE LAST STATION - Interactive Multi-Stage Puzzles, Tape-Order Archive & Story Choices */
 (function (global) {
   'use strict';
 
@@ -11,7 +11,7 @@
     }
   }
 
-  /* 1. معمای تابلو برق و مدار قدرت (فصل ۲ و ۵) */
+  /* 1. معمای تابلو برق / قطع منابع تغذیه (فصل ۳ و ۶) */
   function openBreakerPuzzle(container, title, onSolve, onClose, sound) {
     const target = [true, true, true, true, true, true];
     const state = [true, false, true, false, false, true];
@@ -28,12 +28,12 @@
       <div class="puzzle-card">
         <div class="puzzle-header">
           <div>
-            <div class="puzzle-kicker">توزیع برق فشار قوی</div>
+            <div class="puzzle-kicker">مدار برق ایستگاه صفر</div>
             <h2 class="puzzle-title">${title}</h2>
           </div>
           <button class="icon-btn" id="puz-close">✕</button>
         </div>
-        <p class="puzzle-desc">رله‌ها را طوری بزنید که هر <strong>۶ گره برق</strong> هم‌زمان سبز شوند.</p>
+        <p class="puzzle-desc">رله‌ها را طوری بزنید که هر <strong>۶ گره برق</strong> هم‌زمان روشن شوند.</p>
         <div class="breaker-leds" id="breaker-leds"></div>
         <div class="breaker-grid" id="breaker-grid"></div>
         <div class="puzzle-footer">
@@ -53,8 +53,8 @@
       statusEl.textContent = `فعال: ${count} از ۶`;
       if (state.every((v, i) => v === target[i])) {
         sound.playPuzzleSolve();
-        statusEl.textContent = 'برق با موفقیت وصل شد!';
-        setTimeout(() => onSolve(), 480);
+        statusEl.textContent = 'مدار تکمیل شد!';
+        setTimeout(() => onSolve(), 420);
       }
     }
 
@@ -80,21 +80,26 @@
     render();
   }
 
-  /* 2. معمای صفحه‌کلید امنیتی (فصل ۳ — رمز: 413) */
-  function openKeypadPuzzle(container, code, onSolve, onClose, sound) {
+  /* 2. معمای صفحه‌کلید رمز پویا (۳ یا ۴ رقمی — فصل ۱: 0000، فصل ۲: ساعت ویترین) */
+  function openKeypadPuzzle(container, code, onSolve, onClose, sound, opts) {
+    const o = opts || {};
+    const targetCode = String(code || '0000');
+    const len = targetCode.length;
     let entered = '';
+    const blank = Array(len).fill('_').join(' ');
+
     container.innerHTML = `
       <div class="puzzle-card keypad-card">
         <div class="puzzle-header">
           <div>
-            <div class="puzzle-kicker">قفل امنیتی تونل ۱۳</div>
-            <h2 class="puzzle-title">صفحه‌کلید رمز</h2>
+            <div class="puzzle-kicker">${o.kicker || 'قفل امنیتی ایستگاه صفر'}</div>
+            <h2 class="puzzle-title">${o.title || 'صفحه‌کلید رمز'}</h2>
           </div>
           <button class="icon-btn" id="puz-close">✕</button>
         </div>
-        <div class="keypad-display" id="kp-display" dir="ltr">_ _ _</div>
+        <div class="keypad-display" id="kp-display" dir="ltr">${blank}</div>
         <div class="keypad-grid" id="kp-grid" dir="ltr"></div>
-        <p class="puzzle-hint">راهنما: گزارش فنی داخل تونل ۱۳ را بخوانید.</p>
+        <p class="puzzle-hint">${o.hint || 'راهنما: به سرنخ‌های محیط و یادداشت‌های نزدیک دقت کنید.'}</p>
       </div>
     `;
     const disp = container.querySelector('#kp-display');
@@ -102,7 +107,7 @@
 
     function updateDisp(err = false) {
       disp.className = 'keypad-display' + (err ? ' err' : '');
-      const chars = [0, 1, 2].map(i => entered[i] || '_').join(' ');
+      const chars = Array.from({ length: len }, (_, i) => entered[i] || '_').join(' ');
       disp.textContent = err ? 'خطا' : chars;
     }
 
@@ -116,18 +121,18 @@
           sound.playClick();
           updateDisp();
         } else if (key === '✓') {
-          if (entered === code) {
+          if (entered === targetCode) {
             sound.playPuzzleSolve();
             disp.textContent = 'باز شد';
             disp.className = 'keypad-display ok';
-            setTimeout(() => onSolve(), 450);
+            setTimeout(() => onSolve(), 420);
           } else {
             sound.playPuzzleError();
             entered = '';
             updateDisp(true);
-            setTimeout(() => updateDisp(false), 650);
+            setTimeout(() => updateDisp(false), 620);
           }
-        } else if (entered.length < 3) {
+        } else if (entered.length < len) {
           sound.playPuzzleTick();
           entered += key;
           updateDisp();
@@ -140,7 +145,107 @@
     container.classList.remove('hidden');
   }
 
-  /* 3. معمای همگام‌سازی سیگنال (فصل ۴) */
+  /* 3. معمای مرتب‌سازی زمانی ۴ نوار صوتی بایگانی (فصل ۴) */
+  function openTapeOrderPuzzle(container, tapes, onSolve, onClose, sound) {
+    const items = (tapes || []).slice().sort((a, b) => (b.dateOrder || 0) - (a.dateOrder || 0));
+    const expected = (tapes || []).slice().sort((a, b) => (a.dateOrder || 0) - (b.dateOrder || 0)).map(t => t.id);
+    const chosen = [];
+
+    container.innerHTML = `
+      <div class="puzzle-card">
+        <div class="puzzle-header">
+          <div>
+            <div class="puzzle-kicker">دستگاه پخش بایگانی</div>
+            <h2 class="puzzle-title">پخش نوارها به ترتیب تاریخ</h2>
+          </div>
+          <button class="icon-btn" id="puz-close">✕</button>
+        </div>
+        <p class="puzzle-desc">۴ نوار را از <strong>قدیمی‌ترین</strong> تا <strong>جدیدترین تاریخ</strong> انتخاب و پخش کنید.</p>
+        <div id="tape-order-list" class="archive-list"></div>
+        <div class="puzzle-footer">
+          <button class="btn-secondary small" id="puz-reset">پاک کردن ترتیب</button>
+          <span class="puzzle-hint" id="tape-order-status">پخش‌شده: ۰ از ۴</span>
+        </div>
+      </div>
+    `;
+
+    const listEl = container.querySelector('#tape-order-list');
+    const statusEl = container.querySelector('#tape-order-status');
+
+    function render() {
+      listEl.innerHTML = '';
+      items.forEach((tp) => {
+        const pos = chosen.indexOf(tp.id);
+        const btn = document.createElement('button');
+        btn.className = 'dlg-choice-btn';
+        btn.style.textAlign = 'right';
+        btn.innerHTML = `<strong>${pos >= 0 ? `(${pos + 1}) ` : ''}${tp.title}</strong><br><small style="opacity:0.75">تاریخ: ${tp.dateLabel || 'نامشخص'} — ${tp.speaker}</small>`;
+        btn.disabled = pos >= 0;
+        btn.onclick = () => {
+          sound.playPuzzleTick();
+          chosen.push(tp.id);
+          statusEl.textContent = `پخش‌شده: ${chosen.length} از ${expected.length}`;
+          if (chosen.length === expected.length) {
+            const ok = expected.every((id, idx) => chosen[idx] === id);
+            if (ok) {
+              sound.playPuzzleSolve();
+              statusEl.textContent = 'ترتیب صحیح است! قفل بایگانی باز شد.';
+              setTimeout(() => onSolve(), 520);
+            } else {
+              sound.playPuzzleError();
+              statusEl.textContent = 'ترتیب تاریخ اشتباه است — دوباره امتحان کنید.';
+              setTimeout(() => { chosen.length = 0; statusEl.textContent = 'پخش‌شده: ۰ از ۴'; render(); }, 650);
+            }
+          }
+          render();
+        };
+        listEl.appendChild(btn);
+      });
+    }
+
+    container.querySelector('#puz-reset').onclick = () => {
+      sound.playClick();
+      chosen.length = 0;
+      statusEl.textContent = 'پخش‌شده: ۰ از ۴';
+      render();
+    };
+    container.querySelector('#puz-close').onclick = () => { sound.playClick(); onClose(); };
+    container.classList.remove('hidden');
+    render();
+  }
+
+  /* 4. پنل انتخاب داستانی (صندوق صدقه / اعتماد به پریا / تصمیم نهایی) */
+  function openChoiceModal(container, cfg, onPick, onClose, sound) {
+    container.innerHTML = `
+      <div class="puzzle-card">
+        <div class="puzzle-header">
+          <div>
+            <div class="puzzle-kicker">${cfg.kicker || 'تصمیم داستانی'}</div>
+            <h2 class="puzzle-title">${cfg.title || 'انتخاب شما'}</h2>
+          </div>
+          ${cfg.allowClose === false ? '' : '<button class="icon-btn" id="puz-close">✕</button>'}
+        </div>
+        <p class="puzzle-desc" style="line-height:1.85">${cfg.desc || ''}</p>
+        <div id="choice-list" class="dlg-choices"></div>
+      </div>
+    `;
+    const listEl = container.querySelector('#choice-list');
+    (cfg.options || []).forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.className = 'dlg-choice-btn';
+      btn.innerHTML = `<strong>${opt.label}</strong>${opt.sub ? `<br><small style="opacity:0.75">${opt.sub}</small>` : ''}`;
+      btn.onclick = () => {
+        sound.playClick();
+        onPick(opt);
+      };
+      listEl.appendChild(btn);
+    });
+    const closeBtn = container.querySelector('#puz-close');
+    if (closeBtn) closeBtn.onclick = () => { sound.playClick(); onClose(); };
+    container.classList.remove('hidden');
+  }
+
+  /* 5. معمای همگام‌سازی سیگنال (در صورت استفاده در مراحل یا تنظیمات جانبی) */
   function openSignalPuzzle(container, onSolve, onClose, sound) {
     const target = { freq: 3, amp: 2, phase: 2 };
     const cur = { freq: 1, amp: 4, phase: 0 };
@@ -151,7 +256,7 @@
       <div class="puzzle-card">
         <div class="puzzle-header">
           <div>
-            <div class="puzzle-kicker">پروژه آستانه // رزونانس زیستی</div>
+            <div class="puzzle-kicker">فرکانس ایستگاه صفر</div>
             <h2 class="puzzle-title">همگام‌سازی سیگنال</h2>
           </div>
           <button class="icon-btn" id="puz-close">✕</button>
@@ -239,5 +344,12 @@
     draw();
   }
 
-  global.Puzzles = { openBreakerPuzzle, openKeypadPuzzle, openSignalPuzzle, cancelActive };
+  global.Puzzles = {
+    openBreakerPuzzle,
+    openKeypadPuzzle,
+    openTapeOrderPuzzle,
+    openChoiceModal,
+    openSignalPuzzle,
+    cancelActive
+  };
 })(window);

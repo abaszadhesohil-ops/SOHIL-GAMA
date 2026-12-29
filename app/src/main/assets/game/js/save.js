@@ -3,22 +3,28 @@
   'use strict';
 
   const SAVE_KEY = 'the_last_station_save_v1';
-  const SAVE_VERSION = 1;
+  const SAVE_VERSION = 2;
 
   const DEFAULT_SAVE = {
-    version: 2,
+    version: SAVE_VERSION,
     chapter: 1,
     maxUnlockedChapter: 1,
     checkpoint: { x: 0, y: 0, z: 4.5, yaw: 0 },
     inventory: ['flashlight'],
+    itemCounts: { battery: 0, medkit: 0 },
     collectedPickups: [],
     storage: [],
+    storageCounts: { battery: 0, medkit: 0 },
     examinedItems: [],
     notesRead: [],
     completedPuzzles: [],
     unlockedDoors: [],
     npcsMet: [],
-    dialogFlags: {},
+    dialogFlags: {
+      donatedCoin: false,
+      trustedPariya: false,
+      toldTruth: false
+    },
     cutscenesSeen: [],
     battery: 100,
     sanity: 100,
@@ -79,8 +85,38 @@
       out.inventory = Array.from(new Set(raw.inventory.filter(x => typeof x === 'string')));
       if (!out.inventory.includes('flashlight')) out.inventory.unshift('flashlight');
     }
-    if (Array.isArray(raw.collectedPickups)) out.collectedPickups = Array.from(new Set(raw.collectedPickups.filter(x => typeof x === 'string')));
+    if (raw.itemCounts && typeof raw.itemCounts === 'object') {
+      Object.keys(raw.itemCounts).forEach((k) => {
+        if (typeof raw.itemCounts[k] === 'number' && isFinite(raw.itemCounts[k]) && raw.itemCounts[k] >= 0) {
+          out.itemCounts[k] = Math.min(9, Math.floor(raw.itemCounts[k]));
+        }
+      });
+    }
     if (Array.isArray(raw.storage)) out.storage = Array.from(new Set(raw.storage.filter(x => typeof x === 'string')));
+    if (raw.storageCounts && typeof raw.storageCounts === 'object') {
+      Object.keys(raw.storageCounts).forEach((k) => {
+        if (typeof raw.storageCounts[k] === 'number' && isFinite(raw.storageCounts[k]) && raw.storageCounts[k] >= 0) {
+          out.storageCounts[k] = Math.min(9, Math.floor(raw.storageCounts[k]));
+        }
+      });
+    }
+    // Keep counts coherent with legacy saves without duplicating stashed items
+    ['battery', 'medkit'].forEach((k) => {
+      if (out.inventory.includes(k) && (!out.itemCounts[k] || out.itemCounts[k] < 1)) {
+        out.itemCounts[k] = 1;
+      }
+      if (out.storage.includes(k) && (!out.storageCounts[k] || out.storageCounts[k] < 1)) {
+        out.storageCounts[k] = 1;
+      }
+      if ((out.itemCounts[k] || 0) > 0 && !out.inventory.includes(k) && !out.storage.includes(k)) {
+        out.inventory.push(k);
+      }
+      if ((out.storageCounts[k] || 0) === 0 && out.storage.includes(k)) {
+        out.storage = out.storage.filter(x => x !== k);
+      }
+    });
+
+    if (Array.isArray(raw.collectedPickups)) out.collectedPickups = Array.from(new Set(raw.collectedPickups.filter(x => typeof x === 'string')));
     if (Array.isArray(raw.examinedItems)) out.examinedItems = Array.from(new Set(raw.examinedItems.filter(x => typeof x === 'string')));
     if (Array.isArray(raw.notesRead)) out.notesRead = Array.from(new Set(raw.notesRead.filter(x => typeof x === 'string')));
     if (Array.isArray(raw.completedPuzzles)) out.completedPuzzles = Array.from(new Set(raw.completedPuzzles.filter(x => typeof x === 'string')));
@@ -88,8 +124,10 @@
     if (Array.isArray(raw.npcsMet)) out.npcsMet = Array.from(new Set(raw.npcsMet.filter(x => typeof x === 'string')));
     if (Array.isArray(raw.cutscenesSeen)) out.cutscenesSeen = Array.from(new Set(raw.cutscenesSeen.filter(x => typeof x === 'string')));
     if (raw.dialogFlags && typeof raw.dialogFlags === 'object') {
-      const cleanFlags = {};
-      Object.keys(raw.dialogFlags).forEach((k) => { if (typeof raw.dialogFlags[k] === 'boolean') cleanFlags[k] = raw.dialogFlags[k]; });
+      const cleanFlags = Object.assign({}, out.dialogFlags);
+      Object.keys(raw.dialogFlags).forEach((k) => {
+        if (typeof raw.dialogFlags[k] === 'boolean') cleanFlags[k] = raw.dialogFlags[k];
+      });
       out.dialogFlags = cleanFlags;
     }
     if (Array.isArray(raw.endingsUnlocked)) out.endingsUnlocked = Array.from(new Set(raw.endingsUnlocked.filter(x => typeof x === 'string')));
@@ -138,6 +176,7 @@
       if (typeof s.comfortMode === 'boolean') out.settings.comfortMode = s.comfortMode;
     }
     if (typeof raw.warningSeen === 'boolean') out.warningSeen = raw.warningSeen;
+    out.version = SAVE_VERSION;
     out.updatedAt = typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now();
     return out;
   }
@@ -185,9 +224,10 @@
       fresh.settings = prev.settings;
       fresh.endingsUnlocked = prev.endingsUnlocked;
       fresh.maxUnlockedChapter = prev.maxUnlockedChapter;
+      fresh.warningSeen = prev.warningSeen;
     }
     return save(fresh);
   }
 
-  global.SaveSystem = { load, save, sanitizeSave, hasSavedProgress, resetProgress, DEFAULT_SAVE };
+  global.SaveSystem = { load, save, sanitizeSave, hasSavedProgress, resetProgress, DEFAULT_SAVE, SAVE_VERSION };
 })(window);
