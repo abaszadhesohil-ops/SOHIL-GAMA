@@ -10,6 +10,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -52,6 +56,8 @@ jobs:
           for p in ("app/src/main/assets/game/vendor/three.min.js", "app/src/main/assets/game/vendor/GLTFLoader.js"):
               assert os.path.getsize(p) > 1000, "Missing Three.js runtime: " + p
           PY
+          git fetch origin "$GITHUB_REF_NAME"
+          git reset --hard "origin/$GITHUB_REF_NAME"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src/main/assets/game/models/horror_monster.glb app/src/main/assets/game/vendor/three.min.js app/src/main/assets/game/vendor/GLTFLoader.js
