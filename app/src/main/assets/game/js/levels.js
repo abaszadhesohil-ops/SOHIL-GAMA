@@ -379,12 +379,14 @@
     const ghostTrain = createGhostTrain(engine);
 
     // NPC: Retired station guard Mr. Karimi
-    addNPC(interactables, engine, 'karimi_ch3', 4.6, 0.2, -1.6, { coat: [0.18, 0.26, 0.38], hatColor: [0.12, 0.18, 0.28], accent: [0.88, 0.72, 0.26] });
+    addNPC(interactables, engine, 'karimi_ch3', 4.6, 0.2, -1.6, { style: 'guard', coat: [0.18, 0.26, 0.38], hatColor: [0.12, 0.18, 0.28], accent: [0.88, 0.72, 0.26] });
 
     // Storage crate & hiding lockers
     addStorageCrate(interactables, engine, colliders, 'stash_ch3', 5.4, 9.6);
     addLocker(interactables, engine, colliders, 'locker_ch3_a', 6.8, -11.5, -Math.PI / 2);
     addLocker(interactables, engine, colliders, 'locker_ch3_b', 6.8, -1.5, -Math.PI / 2);
+    // Extra safe hiding point near the spawn so first-time players can learn the stealth loop.
+    addLocker(interactables, engine, colliders, 'locker_ch3_c', 6.8, 13.0, -Math.PI / 2);
 
     interactables.push({ id: 'sadagheh_ch3', type: 'coinbox', label: 'انداختن سکه در صندوق صدقه', x: 2.35, y: 1.18, z: 5.8, radius: 2.6 });
     interactables.push({
@@ -417,8 +419,13 @@
       enemyConfig: {
         start: [-2.4, 0, -14.5],
         waypoints: [[-2.4, -14.5], [-2.2, -3.5], [1.6, -6.5], [-2.2, 6.0]],
-        patrolSpeed: 1.65,
-        chaseSpeed: 3.25
+        // Chapter 3 is the first full stealth encounter: keep pressure readable, not punishing.
+        patrolSpeed: 1.2,
+        investigateSpeed: 1.75,
+        chaseSpeed: 2.55,
+        sightRange: 11.8,
+        hearingRange: 10.2,
+        catchDist: 0.98
       },
       cutscene: {
         id: 'cs_ch3_reveal',
@@ -587,7 +594,8 @@
     addBox(engine, colliders, -15.4, 1.95, 4.5, 0.35, 3.9, 7.2, { tex: 'labWall' }, true);
     addBox(engine, colliders, -15.4, 1.95, -5.2, 0.35, 3.9, 6.2, { tex: 'labWall' }, true);
     addDoor(interactables, engine, colliders, unlocked, {
-      id: 'door_shop_storage', x: -15.4, z: -0.6, sx: 0.3, sy: 2.8, sz: 2.1,
+      // Match the full 3.0-unit wall opening so the locked slab has no visible side gaps.
+      id: 'door_shop_storage', x: -15.4, z: -0.6, sx: 0.3, sy: 2.8, sz: 2.88,
       label: 'باز کردن درِ انبار سوپرمارکت', requiresItem: 'shop_key',
       lockedMsg: 'درِ انبار قفل است! کلید انبار پشت پیشخوان صندوق است.'
     });
@@ -630,7 +638,7 @@
     });
 
     // NPC: Reza the street mechanic standing beside stalled sedan
-    addNPC(interactables, engine, 'reza_ch2', 5.2, 10.6, -Math.PI * 0.65, { coat: [0.24, 0.34, 0.24], hatColor: [0.18, 0.22, 0.20], accent: [0.85, 0.56, 0.24] });
+    addNPC(interactables, engine, 'reza_ch2', 5.2, 10.6, -Math.PI * 0.65, { style: 'mechanic', coat: [0.24, 0.34, 0.24], hatColor: [0.18, 0.22, 0.20], accent: [0.85, 0.56, 0.24] });
 
     // Storage crate inside shop
     addStorageCrate(interactables, engine, colliders, 'stash_ch2', -10.8, 6.2);

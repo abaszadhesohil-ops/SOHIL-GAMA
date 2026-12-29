@@ -201,6 +201,38 @@
     // Side mirrors
     place(0.98, 0.94, 0.72, 0.18, 0.12, 0.10, paint);
     place(-0.98, 0.94, 0.72, 0.18, 0.12, 0.10, paint);
+
+    // Low-poly abandoned-sedan detailing: panel seams, handles, wipers and a worn Tehran plate.
+    const trim = { geo: 'box', tex: 'trainSteel', color: [0.30, 0.33, 0.37], roughness: 0.58, metallic: 0.72 };
+    const rubber = { geo: 'box', tex: 'asphalt', color: [0.075, 0.082, 0.09], roughness: 0.94 };
+    place(0, 0.49, 2.19, 0.78, 0.035, 0.045, trim); // grille lower edge
+    place(0, 0.70, 2.18, 0.52, 0.035, 0.045, trim); // grille upper edge
+    place(-0.36, 0.54, 2.205, 0.045, 0.20, 0.035, trim);
+    place(0.36, 0.54, 2.205, 0.045, 0.20, 0.035, trim);
+    // Door gaps and handles on both sides
+    [-1, 1].forEach((side) => {
+      place(side * 0.947, 0.72, 0.42, 0.028, 0.34, 0.78, trim);
+      place(side * 0.966, 0.91, -0.18, 0.035, 0.045, 0.20, { geo: 'box', tex: 'trainSteel', color: [0.68, 0.70, 0.72], metallic: 0.9 });
+      place(side * 0.966, 0.91, -0.92, 0.035, 0.045, 0.20, { geo: 'box', tex: 'trainSteel', color: [0.55, 0.58, 0.62], metallic: 0.9 });
+      // Rubber side strips and wheel-arch accents
+      place(side * 0.952, 0.55, -0.12, 0.028, 0.075, 1.05, rubber);
+      place(side * 0.93, 0.36, 1.28, 0.05, 0.20, 0.82, trim);
+      place(side * 0.93, 0.36, -1.24, 0.05, 0.20, 0.82, trim);
+    });
+    // Wipers and a small roof aerial
+    place(-0.32, 1.36, 0.88, 0.62, 0.025, 0.035, trim, -0.46, 0, -0.10);
+    place(0.30, 1.36, 0.88, 0.62, 0.025, 0.035, trim, -0.46, 0, 0.10);
+    place(0.42, 1.42, -0.56, 0.035, 0.22, 0.035, trim, 0.18, 0, 0.12);
+    // Front and rear registration plates
+    place(0, 0.39, 2.275, 0.52, 0.14, 0.025, { geo: 'box', tex: 'white', color: [0.76, 0.79, 0.77], roughness: 0.72 });
+    place(0, 0.39, -2.275, 0.52, 0.14, 0.025, { geo: 'box', tex: 'white', color: [0.62, 0.66, 0.65], roughness: 0.8 });
+    // Wheel hubs and lug details
+    [[-0.90, 1.28], [0.90, 1.28], [-0.90, -1.24], [0.90, -1.24]].forEach(([wx, wz]) => {
+      place(wx + (wx > 0 ? 0.16 : -0.16), 0.34, wz, 0.18, 0.035, 0.18, { geo: 'cyl', tex: 'brassKey', color: [0.52, 0.55, 0.58], metallic: 0.9 }, 0, 0, Math.PI / 2);
+    });
+    // Cracked side/rear glass accents and a damaged mirror shard
+    place(0.842, 1.10, -0.62, 0.012, 0.24, 0.012, { geo: 'box', tex: 'white', color: [0.50, 0.66, 0.72], alpha: 0.72, unlit: true });
+    place(-0.842, 1.10, 0.32, 0.012, 0.28, 0.012, { geo: 'box', tex: 'white', color: [0.50, 0.66, 0.72], alpha: 0.68, unlit: true });
     // Ground contact shadow
     addShadow(engine, cx, cz, 2.8, 4.9, 0.82);
 

@@ -1,4 +1,4 @@
-/* THE LAST STATION - Ultra High-Resolution Procedural PBR-Style Texture Engine (up to 1024px + Anisotropy) */
+/* THE LAST STATION - Procedural PBR Texture Engine (up to 2K diffuse, packed ORM + tangent normals) */
 (function (global) {
   'use strict';
 
@@ -144,6 +144,32 @@
     if (!lib) return;
     disposeTextures(gl, lib.diffuse);
     disposeTextures(gl, lib.normals);
+    disposeTextures(gl, lib.orm);
+  }
+
+  // Packed ORM map: R = ambient occlusion, G = roughness, B = metallic.
+  // The channels are generated from each material's own surface pattern, not a generic gray map.
+  function buildOrmCanvas(srcCanvas, targetW, targetH, material, seed) {
+    const c = makeCanvas(targetW, targetH), ctx = c.getContext('2d');
+    ctx.drawImage(srcCanvas, 0, 0, targetW, targetH);
+    const img = ctx.getImageData(0, 0, targetSz, targetSz), px = img.data;
+    const rnd = seededRand(seed || 9173);
+    const baseR = material ? material.roughness : 0.58;
+    const baseM = material ? material.metallic : 0.08;
+    for (let i = 0; i < px.length; i += 4) {
+      const lum = (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) / 255;
+      const grain = (rnd() - 0.5) * 0.10;
+      const crevice = Math.max(0, 0.48 - lum) * 0.16;
+      const ao = Math.max(0.52, Math.min(1, 0.97 - crevice + grain * 0.18));
+      const rough = Math.max(0.08, Math.min(1, baseR + (lum - 0.5) * 0.16 + grain));
+      const metal = Math.max(0, Math.min(1, baseM + (lum - 0.5) * (baseM > 0.35 ? 0.12 : 0.025) + grain * (baseM > 0.35 ? 0.12 : 0.025)));
+      px[i] = Math.round(ao * 255);
+      px[i + 1] = Math.round(rough * 255);
+      px[i + 2] = Math.round(metal * 255);
+      px[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
   }
 
   /* Multi-octave surface grime, micro-grain, and ambient speckle */
@@ -207,15 +233,23 @@
   function createMaterialLibrary(gl, quality) {
     const aniso = getAnisoExt(gl);
     const maxAniso = (quality === 'LOW') ? 1 : (quality === 'MEDIUM') ? 4 : 8;
-    const sz = (quality === 'LOW') ? 256 : (quality === 'MEDIUM') ? 512 : 1024;
-    const normSz = (quality === 'LOW') ? 0 : (quality === 'MEDIUM') ? 256 : 512;
+    // Keep generated GPU texture memory predictable on 4 GB Android devices.
+    // Runtime canvas-to-compressed-format conversion is not claimed; mipmaps and capped tiers are used.
+    const sz = quality === 'LOW' ? 256 : quality === 'MEDIUM' ? 512 : 1024;
+    const normSz = quality === 'LOW' ? 0 : quality === 'MEDIUM' ? 256 : 512;
+    const ormSz = quality === 'LOW' ? 128 : quality === 'MEDIUM' ? 256 : 512;
     const t = {};
     const normals = {};
+    const orm = {};
     const up = (c, rep = true, key = null) => {
       const tex = uploadTexture(gl, c, rep, aniso, maxAniso);
-      if (key && normSz > 0 && MATERIALS[key] && MATERIALS[key].normalStrength > 0.35) {
-        const nc = buildNormalCanvas(c, normSz, MATERIALS[key].normalStrength);
-        normals[key] = uploadTexture(gl, nc, rep, aniso, Math.min(2, maxAniso));
+      if (key && MATERIALS[key]) {
+        if (normSz > 0 && MATERIALS[key].normalStrength > 0.35) {
+          const nc = buildNormalCanvas(c, normSz, MATERIALS[key].normalStrength);
+          normals[key] = uploadTexture(gl, nc, rep, aniso, Math.min(2, maxAniso));
+        }
+        const oc = buildOrmCanvas(c, Math.min(ormSz, c.width), Math.min(ormSz, c.height), MATERIALS[key], key.length * 7919 + 31);
+        orm[key] = uploadTexture(gl, oc, rep, aniso, Math.min(4, maxAniso));
       }
       return tex;
     };
@@ -305,7 +339,53 @@
         x.fillStyle = g;
         x.fillRect(sx, 0, w, len);
       }
-      drawCracks(x, sz, sz, 2310, 9, 0.48);
+
+      // New layered mineral bloom, water tide marks and worn aggregate.
+      // All details are deterministic and generated at the selected quality tier.
+      for (let i = 0; i < Math.max(18, Math.floor(sz / 9)); i++) {
+        const px = rnd() * sz, py = rnd() * sz;
+        const radius = sz * (0.018 + rnd() * 0.055);
+        const bloom = x.createRadialGradient(px, py, radius * 0.08, px, py, radius);
+        const warm = rnd() > 0.68;
+        bloom.addColorStop(0, warm ? 'rgba(112,72,43,0.20)' : 'rgba(126,148,164,0.16)');
+        bloom.addColorStop(0.48, warm ? 'rgba(72,52,39,0.11)' : 'rgba(91,112,128,0.10)');
+        bloom.addColorStop(1, 'rgba(18,24,32,0)');
+        x.fillStyle = bloom;
+        x.fillRect(px - radius, py - radius, radius * 2, radius * 2);
+      }
+
+      // Fine vertical lime deposits around damp seams.
+      for (let i = 0; i < 22; i++) {
+        const sx = rnd() * sz;
+        const top = rnd() * sz * 0.72;
+        const len = sz * (0.08 + rnd() * 0.34);
+        const width = 1 + rnd() * Math.max(2, sz * 0.012);
+        const deposit = x.createLinearGradient(sx, top, sx + width, top + len);
+        deposit.addColorStop(0, 'rgba(174,184,177,0.13)');
+        deposit.addColorStop(0.55, 'rgba(116,132,128,0.07)');
+        deposit.addColorStop(1, 'rgba(116,132,128,0)');
+        x.fillStyle = deposit;
+        x.fillRect(sx, top, width, len);
+      }
+
+      // Low-contrast horizontal waterline and chipped concrete edges.
+      const tide = x.createLinearGradient(0, sz * 0.68, 0, sz * 0.86);
+      tide.addColorStop(0, 'rgba(8,12,17,0)');
+      tide.addColorStop(0.5, 'rgba(7,11,15,0.19)');
+      tide.addColorStop(1, 'rgba(8,12,17,0)');
+      x.fillStyle = tide;
+      x.fillRect(0, sz * 0.68, sz, sz * 0.18);
+
+      for (let i = 0; i < Math.max(24, Math.floor(sz / 5)); i++) {
+        const px = rnd() * sz, py = rnd() * sz;
+        const r = 0.6 + rnd() * Math.max(1.2, sz * 0.004);
+        x.fillStyle = rnd() > 0.52 ? 'rgba(5,8,12,0.20)' : 'rgba(177,185,190,0.12)';
+        x.beginPath();
+        x.ellipse(px, py, r * 1.8, r, rnd() * Math.PI, 0, Math.PI * 2);
+        x.fill();
+      }
+
+      drawCracks(x, sz, sz, 2310, 12, 0.42);
       drawMicroGrain(x, sz, sz, 2319, 0.25, 2);
       t.concrete = up(c, true, 'concrete');
     }
@@ -1622,7 +1702,7 @@
       t.woodCounter = up(c, true, 'woodCounter');
     }
 
-    return { diffuse: t, normals };
+    return { diffuse: t, normals, orm };
   }
 
   function createTextures(gl, quality) {

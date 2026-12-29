@@ -3,6 +3,9 @@
   'use strict';
 
   const MAX_LIGHTS = 16;
+  function multiplyMat4(o,a,b){for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
+  const SHADOW_VERT=`attribute vec3 aPos;uniform mat4 uModel;uniform mat4 uLightViewProj;void main(){gl_Position=uLightViewProj*uModel*vec4(aPos,1.0);}`;
+  const SHADOW_FRAG=`precision mediump float;vec4 packDepth(float d){vec2 e=fract(d*vec2(1.0,256.0));e.x-=e.y/256.0;return vec4(e,0.0,1.0);}void main(){gl_FragColor=packDepth(gl_FragCoord.z);}`;
 
   const VERT_SRC = `
     attribute vec3 aPos;
@@ -12,18 +15,21 @@
     uniform mat4 uModel;
     uniform mat4 uView;
     uniform mat4 uProj;
+    uniform mat4 uLightViewProj;
     uniform mat3 uNormalMat;
     uniform vec2 uUVScale;
 
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec2 vUV;
+    varying vec4 vShadowCoord;
 
     void main() {
       vec4 wp = uModel * vec4(aPos, 1.0);
       vWorldPos = wp.xyz;
       vNormal = normalize(uNormalMat * aNorm);
       vUV = aUV * uUVScale;
+      vShadowCoord = uLightViewProj * wp;
       gl_Position = uProj * uView * wp;
     }
   `;
@@ -36,10 +42,16 @@
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec2 vUV;
+    varying vec4 vShadowCoord;
+    uniform sampler2D uShadowMap;
+    uniform vec2 uShadowTexel;
+    uniform float uShadowEnabled;
 
     uniform sampler2D uTex;
     uniform sampler2D uNormMap;
+    uniform sampler2D uOrmMap;
     uniform float uHasNorm;
+    uniform float uHasOrm;
     uniform float uRoughness;
     uniform float uMetallic;
 
@@ -70,6 +82,8 @@
     uniform vec3 uLightColor[${MAX_LIGHTS}];
     uniform float uLightRange[${MAX_LIGHTS}];
 
+    float unpackShadowDepth(vec4 c){return c.r+c.g/256.0;}
+    float sampleSoftShadow(vec3 N,vec3 L){if(uShadowEnabled<0.5||vShadowCoord.w<=0.0)return 1.0;vec3 p=vShadowCoord.xyz/vShadowCoord.w*0.5+0.5;if(p.x<=0.002||p.x>=0.998||p.y<=0.002||p.y>=0.998||p.z<=0.0||p.z>=1.0)return 1.0;float bias=max(0.0012*(1.0-dot(N,L)),0.00035);float vis=0.0;for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){vec2 o=vec2(float(x),float(y))*uShadowTexel;float z=unpackShadowDepth(texture2D(uShadowMap,p.xy+o));vis+=(p.z-bias<=z)?1.0:0.0;}}return mix(0.62,1.0,vis/9.0);}
     ${hasDerivatives ? `
     vec3 perturbNormal(vec3 N, vec3 pos, vec2 uv) {
       vec3 mapN = texture2D(uNormMap, uv).xyz * 2.0 - 1.0;
@@ -90,7 +104,17 @@
 
     void main() {
       vec4 texCol = texture2D(uTex, vUV);
+      vec3 ormSample = texture2D(uOrmMap, vUV).rgb;
       vec3 baseColor = texCol.rgb * uColor;
+
+      // Low-cost world-space material breakup: prevents large surfaces from looking flat
+      // while keeping the same texture assets and gameplay-independent rendering path.
+      float broadGrain = sin(vWorldPos.x * 17.0 + sin(vWorldPos.z * 11.0)) *
+                         cos(vWorldPos.z * 15.0 - vWorldPos.y * 8.0);
+      float fineGrain = sin(vWorldPos.x * 71.0 + vWorldPos.y * 43.0) *
+                        sin(vWorldPos.z * 67.0 - vWorldPos.x * 29.0);
+      float surfaceVariation = 1.0 + broadGrain * 0.018 + fineGrain * 0.006;
+      baseColor *= surfaceVariation;
 
       if (uUnlit > 0.5) {
         vec3 col = baseColor + uEmissive;
@@ -106,26 +130,39 @@
       vec3 V = normalize(uCamPos - vWorldPos);
 
       // Procedural wet-puddle roughness variation on horizontal floors (metro tiles, asphalt, lab floor)
-      float rough = clamp(uRoughness, 0.12, 0.96);
+      float rough = mix(uRoughness, ormSample.g, uHasOrm);
+      // Tiny per-fragment roughness variation adds a more natural response to worn materials.
+      rough = clamp(rough + broadGrain * 0.018 + fineGrain * 0.008, 0.08, 0.99);
       float puddleMask = 0.0;
       if (abs(vNormal.y) > 0.85 && rough < 0.44) {
         float pw = sin(vWorldPos.x * 1.15 + cos(vWorldPos.z * 0.92)) * cos(vWorldPos.z * 1.08 - sin(vWorldPos.x * 0.74));
         puddleMask = smoothstep(0.18, 0.62, pw);
         rough = mix(rough, 0.09, puddleMask * 0.85);
       }
-      float metal = clamp(uMetallic, 0.0, 1.0);
+      float metal = clamp(mix(uMetallic, ormSample.b, uHasOrm), 0.0, 1.0);
       vec3 F0 = mix(vec3(0.04), baseColor, metal);
       float kD = 1.0 - metal * 0.88;
       float specPow = mix(max(uSpecPower, 84.0), 8.0, rough * rough);
       float specGain = mix(1.18, 0.16, rough) * max(uSpecStrength, 0.22) * (1.0 + puddleMask * 0.65);
 
       // Hemisphere ambient sky/ground bounce + floor-contact AO grounding walls & props
-      float hemi = N.y * 0.5 + 0.5;
-      float contactAO = mix(0.56, 1.0, smoothstep(0.0, 0.55, vWorldPos.y));
-      float wallAO = mix(contactAO, 1.0, abs(vNormal.y));
-      vec3 ambSky = uAmbient * 1.25;
-      vec3 ambGnd = uAmbient * vec3(0.45, 0.42, 0.48);
-      vec3 totalLight = baseColor * kD * mix(ambGnd, ambSky, hemi) * wallAO;
+      float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+      // Multi-scale analytic contact occlusion; derivative term approximates screen-space creases.
+      float floorProximity = 1.0 - smoothstep(0.04, 1.05, max(vWorldPos.y, 0.0));
+      float contactAO = mix(0.46, 1.0, 1.0 - floorProximity * (1.0 - abs(N.y)) * 0.62);
+      float wallAO = mix(contactAO, 1.0, smoothstep(0.12, 0.94, abs(N.y)));
+      float creaseAO = 1.0;
+      ${hasDerivatives ? 'float normalVariation = length(dFdx(N)) + length(dFdy(N));\n      creaseAO = clamp(1.0 - normalVariation * 0.055, 0.78, 1.0);' : ''}
+      vec3 ambSky = uAmbient * vec3(1.42, 1.48, 1.62);
+      vec3 ambGnd = uAmbient * vec3(0.34, 0.33, 0.38);
+      vec3 hemiLight = mix(ambGnd, ambSky, hemi);
+      // Approximate indirect bounce: cool sky fill + subtle warm floor bounce.
+      vec3 skyBounce = vec3(0.026, 0.041, 0.064) * hemi * (1.0 - metal * 0.35);
+      vec3 groundBounce = vec3(0.030, 0.021, 0.014) * (1.0 - hemi) * (1.0 - floorProximity * 0.45);
+      hemiLight += skyBounce + groundBounce;
+      float materialAO = mix(1.0, ormSample.r, uHasOrm);
+      float ambientVisibility = wallAO * creaseAO * materialAO;
+      vec3 totalLight = baseColor * kD * hemiLight * ambientVisibility;
       vec3 specAccum = vec3(0.0);
 
       // Real Instant/Polaroid Camera Flash burst illuminating the full 3D scene
@@ -152,10 +189,11 @@
           att = att * att * spot * uFlashIntensity;
           float diff = max(dot(N, L), 0.0);
           vec3 fCol = mix(vec3(0.76, 0.89, 1.0), vec3(1.0, 0.96, 0.86), core);
-          totalLight += baseColor * kD * fCol * diff * att * 2.42;
+          float flashShadow=sampleSoftShadow(N,L);
+          totalLight += baseColor * kD * fCol * diff * att * 2.42 * flashShadow;
           vec3 H = normalize(L + V);
           float nh = max(dot(N, H), 0.0);
-          specAccum += mix(fCol, F0 * 2.1, metal) * pow(nh, specPow) * att * specGain * 2.15;
+          specAccum += mix(fCol, F0 * 2.1, metal) * pow(nh, specPow) * att * specGain * 2.15 * flashShadow;
         }
       }
 
@@ -167,10 +205,13 @@
         float rng = uLightRange[i];
         if (d < rng) {
           vec3 L = toL / max(d, 0.001);
-          float att = clamp(1.0 - d / rng, 0.0, 1.0);
-          att = att * att;
+          float edgeFade = 1.0 - smoothstep(rng * 0.78, rng, d);
+          float falloff = clamp(1.0 - d / rng, 0.0, 1.0);
+          // Smooth inverse-distance attenuation avoids hard light cutoffs and harsh point-light edges.
+          float att = falloff * falloff * edgeFade / (1.0 + d * d * 0.018);
           float diff = max(dot(N, L), 0.0);
-          totalLight += baseColor * kD * uLightColor[i] * diff * att * 1.78 * wallAO;
+          float wrappedDiff = max((dot(N, L) + 0.18) / 1.18, 0.0);
+          totalLight += baseColor * kD * uLightColor[i] * mix(diff, wrappedDiff, 0.12) * att * 1.78 * ambientVisibility;
           vec3 H = normalize(L + V);
           specAccum += mix(uLightColor[i], uLightColor[i] * F0 * 1.9, metal) * pow(max(dot(N, H), 0.0), specPow) * att * specGain * 1.32;
         }
@@ -185,8 +226,20 @@
       vec3 fresCol = mix(mix(uFogColor, vec3(0.56, 0.76, 0.98), 0.45), baseColor, metal);
       col += fresCol * ndv4 * (1.0 - rough * 0.78) * (0.38 + puddleMask * 0.42);
 
-      // Atmospheric silhouette rim so props & Subject 09 cut sharply against dark corridors
-      col += (uFogColor * 1.45 + vec3(0.05, 0.08, 0.14)) * (ndv * ndv * ndv) * 0.22;
+      // Low-cost environment reflection approximation (sky/ground probe).
+      // This is intentionally not screen-space ray marching, keeping the mobile shader bounded.
+      vec3 R = reflect(-V, N);
+      vec3 envSky = mix(vec3(0.025, 0.038, 0.060), vec3(0.20, 0.28, 0.39), smoothstep(-0.15, 0.82, R.y));
+      vec3 envGround = vec3(0.035, 0.030, 0.027) * (1.0 - smoothstep(-0.55, 0.12, R.y));
+      vec3 envSpec = mix(envGround, envSky, smoothstep(-0.35, 0.25, R.y));
+      float envWeight = (0.025 + metal * 0.14) * (1.0 - rough * 0.82);
+      col += mix(envSpec, baseColor * envSpec * 1.35, metal) * envWeight * (0.35 + ndv4);
+
+      // Cinematic indirect rim and restrained cool bounce lift silhouettes without washing out blacks.
+      float rim = pow(ndv, 3.2);
+      vec3 cinematicRim = uFogColor * 1.22 + vec3(0.035, 0.060, 0.105);
+      col += cinematicRim * rim * 0.19;
+      col += baseColor * vec3(0.012, 0.018, 0.028) * (1.0 - rough) * rim * (0.25 + metal * 0.55);
 
       // Exponential squared depth fog
       float dist = length(vWorldPos - uCamPos);
@@ -383,18 +436,22 @@
       vec2 c = gl_PointCoord - 0.5;
       float d = length(c);
       if (d > 0.5) discard;
-      float a = (1.0 - d * 2.0) * uAlpha;
+      float softCore = 1.0 - smoothstep(0.08, 0.50, d);
+      float smokyEdge = 1.0 - smoothstep(0.18, 0.50, d);
+      float a = mix(softCore, smokyEdge * 0.72, 0.38) * uAlpha;
       gl_FragColor = vec4(uColor, a);
     }
   `;
 
   // Enhanced Graphics Presets pushing up to WebGL1 engine ceiling (MEDIUM stays balanced for 4 GB RAM)
   const QUALITY_PRESETS = {
-    LOW:       { dpr: 0.78, maxLights: 6,  particles: 0.35, fogMult: 1.22, cullDist: 36 },
-    MEDIUM:    { dpr: 1.1,  maxLights: 10, particles: 0.75, fogMult: 1.02, cullDist: 52 },
-    HIGH:      { dpr: 1.5,  maxLights: 13, particles: 1.15, fogMult: 0.92, cullDist: 68 },
-    ULTRA:     { dpr: 2.0,  maxLights: 16, particles: 1.45, fogMult: 0.84, cullDist: 86 },
-    CINEMATIC: { dpr: 2.2,  maxLights: 16, particles: 1.65, fogMult: 0.80, cullDist: 92 }
+    // Conservative GPU budgets: HIGH is intentionally capped for 4 GB Android devices.
+    LOW:       { dpr: 0.72, maxLights: 4, particles: 0.28, fogMult: 1.18, cullDist: 30, shadowSize: 256 },
+    MEDIUM:    { dpr: 0.92, maxLights: 8, particles: 0.58, fogMult: 1.02, cullDist: 46, shadowSize: 384 },
+    HIGH:      { dpr: 1.22, maxLights: 12, particles: 0.92, fogMult: 0.92, cullDist: 62, shadowSize: 640 },
+    // Backward compatibility for saves made with the previous preset names.
+    ULTRA:     { dpr: 1.22, maxLights: 12, particles: 0.92, fogMult: 0.92, cullDist: 62, shadowSize: 640 },
+    CINEMATIC: { dpr: 1.22, maxLights: 12, particles: 0.92, fogMult: 0.92, cullDist: 62, shadowSize: 640 }
   };
 
   class WebGLEngine {
@@ -402,6 +459,10 @@
       this.canvas = canvas;
       this.quality = QUALITY_PRESETS[quality] ? quality : 'MEDIUM';
       this.contextLost = false;
+      this._adaptiveScale = 1.0;
+      this._slowFrameTime = 0;
+      this._fastFrameTime = 0;
+      this._adaptiveCooldown = 0;
 
       const opts = { antialias: this.quality !== 'LOW', alpha: false, powerPreference: 'high-performance' };
       this.gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
@@ -424,6 +485,7 @@
       this.matLib = null;
       this.textures = null;
       this.normalMaps = {};
+      this.ormMaps = {};
       this.geos = null;
 
       this.fogColor = [0.028, 0.042, 0.072];
@@ -437,7 +499,8 @@
       this.viewMat = global.Math3D.Mat4.create();
       this.modelMat = global.Math3D.Mat4.create();
       this.normMat = new Float32Array(9);
-
+      this.lightViewMat=global.Math3D.Mat4.create();this.lightProjMat=global.Math3D.Mat4.create();this.lightViewProjMat=global.Math3D.Mat4.create();this._lightViewProjScratch=global.Math3D.Mat4.create();
+      this.shadowSize=0;this.shadowFramebuffer=null;this.shadowTexture=null;this.shadowDepthBuffer=null;this.shadowEnabled=false;
       this.lPosBuf = new Float32Array(MAX_LIGHTS * 3);
       this.lColBuf = new Float32Array(MAX_LIGHTS * 3);
       this.lRngBuf = new Float32Array(MAX_LIGHTS);
@@ -479,11 +542,17 @@
         uModel: gl.getUniformLocation(this.prog, 'uModel'),
         uView: gl.getUniformLocation(this.prog, 'uView'),
         uProj: gl.getUniformLocation(this.prog, 'uProj'),
+        uLightViewProj: gl.getUniformLocation(this.prog, 'uLightViewProj'),
+        uShadowMap: gl.getUniformLocation(this.prog, 'uShadowMap'),
+        uShadowTexel: gl.getUniformLocation(this.prog, 'uShadowTexel'),
+        uShadowEnabled: gl.getUniformLocation(this.prog, 'uShadowEnabled'),
         uNormalMat: gl.getUniformLocation(this.prog, 'uNormalMat'),
         uUVScale: gl.getUniformLocation(this.prog, 'uUVScale'),
         uTex: gl.getUniformLocation(this.prog, 'uTex'),
         uNormMap: gl.getUniformLocation(this.prog, 'uNormMap'),
+        uOrmMap: gl.getUniformLocation(this.prog, 'uOrmMap'),
         uHasNorm: gl.getUniformLocation(this.prog, 'uHasNorm'),
+        uHasOrm: gl.getUniformLocation(this.prog, 'uHasOrm'),
         uRoughness: gl.getUniformLocation(this.prog, 'uRoughness'),
         uMetallic: gl.getUniformLocation(this.prog, 'uMetallic'),
         uColor: gl.getUniformLocation(this.prog, 'uColor'),
@@ -509,6 +578,9 @@
         uLightRange: gl.getUniformLocation(this.prog, 'uLightRange')
       };
 
+      this.shadowProg=gl.createProgram();gl.attachShader(this.shadowProg,compileShader(gl,gl.VERTEX_SHADER,SHADOW_VERT));gl.attachShader(this.shadowProg,compileShader(gl,gl.FRAGMENT_SHADER,SHADOW_FRAG));gl.linkProgram(this.shadowProg);
+      if(!gl.getProgramParameter(this.shadowProg,gl.LINK_STATUS))throw new Error('Shadow shader link error: '+gl.getProgramInfoLog(this.shadowProg));
+      this.shadowLoc={aPos:gl.getAttribLocation(this.shadowProg,'aPos'),uModel:gl.getUniformLocation(this.shadowProg,'uModel'),uLightViewProj:gl.getUniformLocation(this.shadowProg,'uLightViewProj')};this._initShadowResources();
       // Particle shader
       this.pProg = gl.createProgram();
       gl.attachShader(this.pProg, compileShader(gl, gl.VERTEX_SHADER, PART_VERT));
@@ -535,9 +607,11 @@
         this.matLib = global.Textures.createMaterialLibrary(gl, this.quality);
         this.textures = this.matLib.diffuse;
         this.normalMaps = this.matLib.normals || {};
+        this.ormMaps = this.matLib.orm || {};
       } else {
         this.textures = global.Textures.createTextures(gl, this.quality);
         this.normalMaps = {};
+        this.ormMaps = {};
       }
 
       // Restore particle GPU buffer seamlessly after Android WebGL context loss
@@ -548,14 +622,22 @@
       }
     }
 
+    _initShadowResources(){const gl=this.gl,size=QUALITY_PRESETS[this.quality].shadowSize;if(this.shadowFramebuffer)gl.deleteFramebuffer(this.shadowFramebuffer);if(this.shadowTexture)gl.deleteTexture(this.shadowTexture);if(this.shadowDepthBuffer)gl.deleteRenderbuffer(this.shadowDepthBuffer);this.shadowFramebuffer=gl.createFramebuffer();this.shadowTexture=gl.createTexture();this.shadowDepthBuffer=gl.createRenderbuffer();this.shadowSize=size;gl.bindTexture(gl.TEXTURE_2D,this.shadowTexture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.bindRenderbuffer(gl.RENDERBUFFER,this.shadowDepthBuffer);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,size,size);gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadowFramebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.shadowTexture,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,this.shadowDepthBuffer);this.shadowEnabled=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindRenderbuffer(gl.RENDERBUFFER,null);}
     setQuality(q) {
       if (!QUALITY_PRESETS[q]) return;
       const tierChanged = q !== this.quality;
-      const texTierChanged = tierChanged && (
-        (q === 'LOW' || this.quality === 'LOW') ||
-        (q === 'MEDIUM' || this.quality === 'MEDIUM')
-      );
+      const texTierChanged = tierChanged;
       this.quality = q;
+      this._adaptiveScale = 1.0;
+      this._slowFrameTime = 0;
+      this._fastFrameTime = 0;
+      this._adaptiveCooldown = 1.5;
+      if (tierChanged && !this.contextLost) this._initShadowResources();
+      if (tierChanged && this.particles && !this.contextLost) {
+        const particleBounds = this.particles.bounds;
+        const particleBaseCount = this.particles.baseCount || 112;
+        this.setParticles(particleBounds, particleBaseCount);
+      }
       if (texTierChanged && !this.contextLost) {
         if (global.Textures.disposeMaterialLibrary && this.matLib) {
           global.Textures.disposeMaterialLibrary(this.gl, this.matLib);
@@ -566,9 +648,11 @@
           this.matLib = global.Textures.createMaterialLibrary(this.gl, this.quality);
           this.textures = this.matLib.diffuse;
           this.normalMaps = this.matLib.normals || {};
+          this.ormMaps = this.matLib.orm || {};
         } else {
           this.textures = global.Textures.createTextures(this.gl, this.quality);
           this.normalMaps = {};
+          this.ormMaps = {};
         }
       }
       this.resize();
@@ -598,7 +682,7 @@
       const preset = QUALITY_PRESETS[this.quality];
       const w = this.canvas.clientWidth || window.innerWidth;
       const h = this.canvas.clientHeight || window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, preset.dpr);
+      const dpr = Math.min(window.devicePixelRatio || 1, preset.dpr * this._adaptiveScale);
       this.canvas.width = Math.max(1, Math.floor(w * dpr));
       this.canvas.height = Math.max(1, Math.floor(h * dpr));
       this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -632,6 +716,10 @@
       }
       if (this.prog) this.gl.deleteProgram(this.prog);
       if (this.pProg) this.gl.deleteProgram(this.pProg);
+      if (this.shadowProg) this.gl.deleteProgram(this.shadowProg);
+      if (this.shadowFramebuffer) this.gl.deleteFramebuffer(this.shadowFramebuffer);
+      if (this.shadowTexture) this.gl.deleteTexture(this.shadowTexture);
+      if (this.shadowDepthBuffer) this.gl.deleteRenderbuffer(this.shadowDepthBuffer);
     }
 
     addMesh(opts) {
@@ -658,6 +746,7 @@
         keepVisible: !!opts.keepVisible,
         visible: opts.visible !== false,
         id: opts.id || null,
+        castsShadow: opts.castsShadow !== false,
         update: opts.update || null
       };
       this.meshes.push(m);
@@ -692,8 +781,21 @@
       const preset = QUALITY_PRESETS[this.quality];
       const { Mat4 } = global.Math3D;
 
+      // Adaptive resolution reacts to sustained frame pressure, not isolated spikes.
+      // It changes only the drawing-buffer size; scene state and gameplay timing stay untouched.
+      if (dt > 0.022) { this._slowFrameTime += dt; this._fastFrameTime = Math.max(0, this._fastFrameTime - dt * 0.5); }
+      else if (dt < 0.015) { this._fastFrameTime += dt; this._slowFrameTime = Math.max(0, this._slowFrameTime - dt * 0.35); }
+      else { this._slowFrameTime = Math.max(0, this._slowFrameTime - dt * 0.25); this._fastFrameTime = Math.max(0, this._fastFrameTime - dt * 0.25); }
+      this._adaptiveCooldown = Math.max(0, this._adaptiveCooldown - dt);
+      if (this._adaptiveCooldown <= 0 && this._slowFrameTime > 2.2 && this._adaptiveScale > 0.72) {
+        this._adaptiveScale = Math.max(0.72, this._adaptiveScale - 0.10);
+        this._slowFrameTime = 0; this._fastFrameTime = 0; this._adaptiveCooldown = 3.0; this.resize();
+      } else if (this._adaptiveCooldown <= 0 && this._fastFrameTime > 8.0 && this._adaptiveScale < 1.0) {
+        this._adaptiveScale = Math.min(1.0, this._adaptiveScale + 0.06);
+        this._slowFrameTime = 0; this._fastFrameTime = 0; this._adaptiveCooldown = 5.0; this.resize();
+      }
+
       gl.clearColor(this.fogColor[0], this.fogColor[1], this.fogColor[2], 1.0);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
       Mat4.lookAt(
         this.viewMat,
@@ -707,6 +809,9 @@
         if (this.meshes[i].update) this.meshes[i].update(this.meshes[i], time, dt);
       }
 
+      const shadowActive=this.shadowEnabled&&flash&&flash.intensity>0.04&&flash.range>1.0;
+      if(shadowActive){const dl=Math.hypot(flash.dx,flash.dy,flash.dz)||1;Mat4.lookAt(this.lightViewMat,flash.x,flash.y,flash.z,flash.x+flash.dx/dl,flash.y+flash.dy/dl,flash.z+flash.dz/dl,0,1,0);Mat4.perspective(this.lightProjMat,1.92,1.0,0.10,Math.max(2.0,flash.range));multiplyMat4(this.lightViewProjMat,this.lightProjMat,this.lightViewMat);gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadowFramebuffer);gl.viewport(0,0,this.shadowSize,this.shadowSize);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.shadowProg);gl.uniformMatrix4fv(this.shadowLoc.uLightViewProj,false,this.lightViewProjMat);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);gl.depthMask(true);gl.colorMask(true,true,true,true);gl.disable(gl.BLEND);gl.enableVertexAttribArray(this.shadowLoc.aPos);let lastShadowGeo=null;for(let si=0;si<this.meshes.length;si++){const m=this.meshes[si];if(!m.visible||m.castsShadow===false||m.unlit||m.alpha<0.99||m.additive)continue;const g=this.geos[m.geo]||this.geos.box;if(g!==lastShadowGeo){gl.bindBuffer(gl.ARRAY_BUFFER,g.vbo);gl.vertexAttribPointer(this.shadowLoc.aPos,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ibo);lastShadowGeo=g;}Mat4.fromTRS(this.modelMat,m.pos[0],m.pos[1],m.pos[2],m.rot[0],m.rot[1],m.rot[2],m.scale[0],m.scale[1],m.scale[2]);gl.uniformMatrix4fv(this.shadowLoc.uModel,false,this.modelMat);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_SHORT,0);}gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
+      gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.clearColor(this.fogColor[0],this.fogColor[1],this.fogColor[2],1.0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       // Select nearest active lights using pooled array (zero GC churn)
       const activeLights = this._lightPool;
       activeLights.length = 0;
@@ -746,6 +851,7 @@
       gl.useProgram(this.prog);
       gl.uniformMatrix4fv(this.loc.uView, false, this.viewMat);
       gl.uniformMatrix4fv(this.loc.uProj, false, this.projMat);
+      gl.uniformMatrix4fv(this.loc.uLightViewProj,false,shadowActive?this.lightViewProjMat:this._lightViewProjScratch);gl.uniform1f(this.loc.uShadowEnabled,shadowActive?1.0:0.0);gl.uniform2f(this.loc.uShadowTexel,1.0/this.shadowSize,1.0/this.shadowSize);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.shadowTexture);gl.uniform1i(this.loc.uShadowMap,3);gl.activeTexture(gl.TEXTURE0);
       gl.uniform3f(this.loc.uCamPos, cam.x, cam.y, cam.z);
       gl.uniform3f(this.loc.uAmbient, this.ambient[0], this.ambient[1], this.ambient[2]);
       gl.uniform3f(this.loc.uFogColor, this.fogColor[0], this.fogColor[1], this.fogColor[2]);
@@ -765,6 +871,7 @@
       gl.uniform1fv(this.loc.uLightRange, this.lRngBuf);
       gl.uniform1i(this.loc.uTex, 0);
       gl.uniform1i(this.loc.uNormMap, 1);
+      gl.uniform1i(this.loc.uOrmMap, 2);
 
       gl.enableVertexAttribArray(this.loc.aPos);
       gl.enableVertexAttribArray(this.loc.aNorm);
@@ -777,6 +884,7 @@
       let lastGeo = null;
       let lastTex = null;
       let lastNorm = null;
+      let lastOrm = null;
 
       const drawMesh = (m) => {
         const g = this.geos[m.geo] || this.geos.box;
@@ -797,11 +905,18 @@
           lastTex = tex;
         }
         const normTex = (useNorms && !m.unlit && this.normalMaps) ? (this.normalMaps[m.tex] || null) : null;
+        const ormTex = (!m.unlit && this.ormMaps) ? (this.ormMaps[m.tex] || null) : null;
         if (normTex !== lastNorm) {
           gl.activeTexture(gl.TEXTURE1);
           gl.bindTexture(gl.TEXTURE_2D, normTex || tex);
           gl.activeTexture(gl.TEXTURE0);
           lastNorm = normTex;
+        }
+        if (ormTex !== lastOrm) {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, ormTex || tex);
+          gl.activeTexture(gl.TEXTURE0);
+          lastOrm = ormTex;
         }
         if (m.doubleSided) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE);
 
@@ -817,6 +932,7 @@
         gl.uniformMatrix3fv(this.loc.uNormalMat, false, this.normMat);
         gl.uniform2f(this.loc.uUVScale, m.uvScale[0], m.uvScale[1]);
         gl.uniform1f(this.loc.uHasNorm, normTex ? 1.0 : 0.0);
+        gl.uniform1f(this.loc.uHasOrm, ormTex ? 1.0 : 0.0);
         gl.uniform1f(this.loc.uRoughness, m.roughness);
         gl.uniform1f(this.loc.uMetallic, m.metallic);
         gl.uniform3f(this.loc.uColor, m.color[0], m.color[1], m.color[2]);
@@ -839,11 +955,16 @@
           const maxScale = Math.max(m.scale[0], m.scale[1], m.scale[2]);
           if (maxScale < 6.0) {
             const dx = m.pos[0] - cam.x;
+            const dy = m.pos[1] - cam.y;
             const dz = m.pos[2] - cam.z;
             const d2 = dx * dx + dz * dz;
             if (d2 > cullDist2) continue;
-            // Cull small props cleanly behind the camera view frustum
-            if (d2 > 14.0 && (dx * cam.fx + dz * cam.fz) < -maxScale * 1.4) continue;
+            // Conservative camera-facing rejection and distance LOD for tiny props.
+            const forward = dx * cam.fx + dy * (cam.fy || 0) + dz * cam.fz;
+            const radius = maxScale * 0.9 + 0.35;
+            if (forward < -radius && d2 > 9.0) continue;
+            if (this.quality === 'LOW' && d2 > 18.0 && maxScale < 1.15) continue;
+            if (this.quality === 'MEDIUM' && d2 > 34.0 && maxScale < 0.72) continue;
           }
         }
         if (m.alpha < 0.99 || m.additive) { transparent.push(m); continue; }
@@ -864,15 +985,35 @@
         gl.disable(gl.BLEND);
       }
 
+      // Ambient dust motes are enabled by default; LOW keeps a very small pool.
+      if (!this.particles) {
+        this.setParticles({
+          minX: cam.x - 8, maxX: cam.x + 8,
+          minY: cam.y - 2.5, maxY: cam.y + 3.5,
+          minZ: cam.z - 13, maxZ: cam.z + 13,
+          color: [0.58, 0.69, 0.82], size: this.quality === 'LOW' ? 1.7 : 2.2
+        }, 112); // setParticles applies the selected tier's particle multiplier
+      }
+
       // Floating atmospheric dust / embers
       if (this.particles) {
         const pt = this.particles;
         const b = pt.bounds;
+        b.minX = cam.x - 8; b.maxX = cam.x + 8;
+        b.minY = cam.y - 2.5; b.maxY = cam.y + 3.5;
+        b.minZ = cam.z - 13; b.maxZ = cam.z + 13;
         for (let i = 0; i < pt.count; i++) {
           const k = i * 3;
           pt.positions[k + 1] += pt.speeds[i] * dt;
-          pt.positions[k] += Math.sin(time * 0.7 + i) * 0.05 * dt;
-          if (pt.positions[k + 1] > b.maxY) pt.positions[k + 1] = b.minY;
+          pt.positions[k] += (Math.sin(time * 0.7 + i * 0.37) * 0.055 + Math.sin(time * 0.19 + i) * 0.018) * dt;
+          pt.positions[k + 2] += Math.cos(time * 0.43 + i * 0.61) * 0.022 * dt;
+          if (pt.positions[k + 1] > b.maxY ||
+              pt.positions[k] < b.minX || pt.positions[k] > b.maxX ||
+              pt.positions[k + 2] < b.minZ || pt.positions[k + 2] > b.maxZ) {
+            pt.positions[k] = b.minX + Math.random() * (b.maxX - b.minX);
+            pt.positions[k + 1] = b.minY + Math.random() * (b.maxY - b.minY);
+            pt.positions[k + 2] = b.minZ + Math.random() * (b.maxZ - b.minZ);
+          }
         }
         gl.useProgram(this.pProg);
         gl.enable(gl.BLEND);
