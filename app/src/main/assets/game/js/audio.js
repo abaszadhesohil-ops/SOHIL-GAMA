@@ -374,6 +374,7 @@
     /* Spoken Persian robot lines use the device's installed TTS voice when available.
        The layered synthetic servo voice above remains the fallback atmosphere. */
     playRobotSpeech(text) {
+      if (!this.enabled || this.masterVol <= 0 || this.sfxVol <= 0) return false;
       if (!text || typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false;
       const now = Date.now();
       if (this._robotSpeechUntil && now < this._robotSpeechUntil) return false;
