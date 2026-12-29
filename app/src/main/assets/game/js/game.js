@@ -188,6 +188,10 @@
     monsterCatCooldowns[category] = nowSec + (category === 'approach' ? 18.0 : 14.0);
 
     if (sound && sound.playMonsterVoice) sound.playMonsterVoice(category, prox, pan);
+    // Let the sentinel speak a few key lines in a low, mechanical Persian TTS voice.
+    if (sound && sound.playRobotSpeech && (category === 'first_sight' || category === 'zone_enter' || category === 'lost')) {
+      sound.playRobotSpeech(line);
+    }
 
     if (!saveData.settings.subtitles) return;
     const box = $('monster-sub-box');
