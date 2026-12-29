@@ -39,7 +39,9 @@
 
     uniform sampler2D uTex;
     uniform sampler2D uNormMap;
+    uniform sampler2D uOrmMap;
     uniform float uHasNorm;
+    uniform float uHasOrm;
     uniform float uRoughness;
     uniform float uMetallic;
 
@@ -90,6 +92,7 @@
 
     void main() {
       vec4 texCol = texture2D(uTex, vUV);
+      vec3 ormSample = texture2D(uOrmMap, vUV).rgb;
       vec3 baseColor = texCol.rgb * uColor;
 
       // Low-cost world-space material breakup: prevents large surfaces from looking flat
@@ -115,16 +118,16 @@
       vec3 V = normalize(uCamPos - vWorldPos);
 
       // Procedural wet-puddle roughness variation on horizontal floors (metro tiles, asphalt, lab floor)
-      float rough = clamp(uRoughness, 0.12, 0.96);
+      float rough = mix(uRoughness, ormSample.g, uHasOrm);
       // Tiny per-fragment roughness variation adds a more natural response to worn materials.
-      rough = clamp(rough + broadGrain * 0.018 + fineGrain * 0.008, 0.12, 0.98);
+      rough = clamp(rough + broadGrain * 0.018 + fineGrain * 0.008, 0.08, 0.99);
       float puddleMask = 0.0;
       if (abs(vNormal.y) > 0.85 && rough < 0.44) {
         float pw = sin(vWorldPos.x * 1.15 + cos(vWorldPos.z * 0.92)) * cos(vWorldPos.z * 1.08 - sin(vWorldPos.x * 0.74));
         puddleMask = smoothstep(0.18, 0.62, pw);
         rough = mix(rough, 0.09, puddleMask * 0.85);
       }
-      float metal = clamp(uMetallic, 0.0, 1.0);
+      float metal = clamp(mix(uMetallic, ormSample.b, uHasOrm), 0.0, 1.0);
       vec3 F0 = mix(vec3(0.04), baseColor, metal);
       float kD = 1.0 - metal * 0.88;
       float specPow = mix(max(uSpecPower, 84.0), 8.0, rough * rough);
@@ -438,6 +441,7 @@
       this.matLib = null;
       this.textures = null;
       this.normalMaps = {};
+      this.ormMaps = {};
       this.geos = null;
 
       this.fogColor = [0.028, 0.042, 0.072];
@@ -497,7 +501,9 @@
         uUVScale: gl.getUniformLocation(this.prog, 'uUVScale'),
         uTex: gl.getUniformLocation(this.prog, 'uTex'),
         uNormMap: gl.getUniformLocation(this.prog, 'uNormMap'),
+        uOrmMap: gl.getUniformLocation(this.prog, 'uOrmMap'),
         uHasNorm: gl.getUniformLocation(this.prog, 'uHasNorm'),
+        uHasOrm: gl.getUniformLocation(this.prog, 'uHasOrm'),
         uRoughness: gl.getUniformLocation(this.prog, 'uRoughness'),
         uMetallic: gl.getUniformLocation(this.prog, 'uMetallic'),
         uColor: gl.getUniformLocation(this.prog, 'uColor'),
@@ -549,9 +555,11 @@
         this.matLib = global.Textures.createMaterialLibrary(gl, this.quality);
         this.textures = this.matLib.diffuse;
         this.normalMaps = this.matLib.normals || {};
+        this.ormMaps = this.matLib.orm || {};
       } else {
         this.textures = global.Textures.createTextures(gl, this.quality);
         this.normalMaps = {};
+        this.ormMaps = {};
       }
 
       // Restore particle GPU buffer seamlessly after Android WebGL context loss
@@ -565,10 +573,7 @@
     setQuality(q) {
       if (!QUALITY_PRESETS[q]) return;
       const tierChanged = q !== this.quality;
-      const texTierChanged = tierChanged && (
-        (q === 'LOW' || this.quality === 'LOW') ||
-        (q === 'MEDIUM' || this.quality === 'MEDIUM')
-      );
+      const texTierChanged = tierChanged;
       this.quality = q;
       if (texTierChanged && !this.contextLost) {
         if (global.Textures.disposeMaterialLibrary && this.matLib) {
@@ -580,9 +585,11 @@
           this.matLib = global.Textures.createMaterialLibrary(this.gl, this.quality);
           this.textures = this.matLib.diffuse;
           this.normalMaps = this.matLib.normals || {};
+          this.ormMaps = this.matLib.orm || {};
         } else {
           this.textures = global.Textures.createTextures(this.gl, this.quality);
           this.normalMaps = {};
+          this.ormMaps = {};
         }
       }
       this.resize();
@@ -779,6 +786,7 @@
       gl.uniform1fv(this.loc.uLightRange, this.lRngBuf);
       gl.uniform1i(this.loc.uTex, 0);
       gl.uniform1i(this.loc.uNormMap, 1);
+      gl.uniform1i(this.loc.uOrmMap, 2);
 
       gl.enableVertexAttribArray(this.loc.aPos);
       gl.enableVertexAttribArray(this.loc.aNorm);
@@ -791,6 +799,7 @@
       let lastGeo = null;
       let lastTex = null;
       let lastNorm = null;
+      let lastOrm = null;
 
       const drawMesh = (m) => {
         const g = this.geos[m.geo] || this.geos.box;
@@ -811,11 +820,18 @@
           lastTex = tex;
         }
         const normTex = (useNorms && !m.unlit && this.normalMaps) ? (this.normalMaps[m.tex] || null) : null;
+        const ormTex = (!m.unlit && this.ormMaps) ? (this.ormMaps[m.tex] || null) : null;
         if (normTex !== lastNorm) {
           gl.activeTexture(gl.TEXTURE1);
           gl.bindTexture(gl.TEXTURE_2D, normTex || tex);
           gl.activeTexture(gl.TEXTURE0);
           lastNorm = normTex;
+        }
+        if (ormTex !== lastOrm) {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, ormTex || tex);
+          gl.activeTexture(gl.TEXTURE0);
+          lastOrm = ormTex;
         }
         if (m.doubleSided) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE);
 
@@ -831,6 +847,7 @@
         gl.uniformMatrix3fv(this.loc.uNormalMat, false, this.normMat);
         gl.uniform2f(this.loc.uUVScale, m.uvScale[0], m.uvScale[1]);
         gl.uniform1f(this.loc.uHasNorm, normTex ? 1.0 : 0.0);
+        gl.uniform1f(this.loc.uHasOrm, ormTex ? 1.0 : 0.0);
         gl.uniform1f(this.loc.uRoughness, m.roughness);
         gl.uniform1f(this.loc.uMetallic, m.metallic);
         gl.uniform3f(this.loc.uColor, m.color[0], m.color[1], m.color[2]);
