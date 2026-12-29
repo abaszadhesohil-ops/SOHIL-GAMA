@@ -149,9 +149,9 @@
 
   // Packed ORM map: R = ambient occlusion, G = roughness, B = metallic.
   // The channels are generated from each material's own surface pattern, not a generic gray map.
-  function buildOrmCanvas(srcCanvas, targetSz, material, seed) {
-    const c = makeCanvas(targetSz, targetSz), ctx = c.getContext('2d');
-    ctx.drawImage(srcCanvas, 0, 0, targetSz, targetSz);
+  function buildOrmCanvas(srcCanvas, targetW, targetH, material, seed) {
+    const c = makeCanvas(targetW, targetH), ctx = c.getContext('2d');
+    ctx.drawImage(srcCanvas, 0, 0, targetW, targetH);
     const img = ctx.getImageData(0, 0, targetSz, targetSz), px = img.data;
     const rnd = seededRand(seed || 9173);
     const baseR = material ? material.roughness : 0.58;
@@ -246,7 +246,7 @@
           const nc = buildNormalCanvas(c, normSz, MATERIALS[key].normalStrength);
           normals[key] = uploadTexture(gl, nc, rep, aniso, Math.min(2, maxAniso));
         }
-        const oc = buildOrmCanvas(c, ormSz, MATERIALS[key], key.length * 7919 + 31);
+        const oc = buildOrmCanvas(c, Math.min(ormSz, c.width), Math.min(ormSz, c.height), MATERIALS[key], key.length * 7919 + 31);
         orm[key] = uploadTexture(gl, oc, rep, aniso, Math.min(4, maxAniso));
       }
       return tex;
