@@ -92,6 +92,15 @@
       vec4 texCol = texture2D(uTex, vUV);
       vec3 baseColor = texCol.rgb * uColor;
 
+      // Low-cost world-space material breakup: prevents large surfaces from looking flat
+      // while keeping the same texture assets and gameplay-independent rendering path.
+      float broadGrain = sin(vWorldPos.x * 17.0 + sin(vWorldPos.z * 11.0)) *
+                         cos(vWorldPos.z * 15.0 - vWorldPos.y * 8.0);
+      float fineGrain = sin(vWorldPos.x * 71.0 + vWorldPos.y * 43.0) *
+                        sin(vWorldPos.z * 67.0 - vWorldPos.x * 29.0);
+      float surfaceVariation = 1.0 + broadGrain * 0.018 + fineGrain * 0.006;
+      baseColor *= surfaceVariation;
+
       if (uUnlit > 0.5) {
         vec3 col = baseColor + uEmissive;
         float dist = length(vWorldPos - uCamPos);
@@ -107,6 +116,8 @@
 
       // Procedural wet-puddle roughness variation on horizontal floors (metro tiles, asphalt, lab floor)
       float rough = clamp(uRoughness, 0.12, 0.96);
+      // Tiny per-fragment roughness variation adds a more natural response to worn materials.
+      rough = clamp(rough + broadGrain * 0.018 + fineGrain * 0.008, 0.12, 0.98);
       float puddleMask = 0.0;
       if (abs(vNormal.y) > 0.85 && rough < 0.44) {
         float pw = sin(vWorldPos.x * 1.15 + cos(vWorldPos.z * 0.92)) * cos(vWorldPos.z * 1.08 - sin(vWorldPos.x * 0.74));
@@ -120,12 +131,15 @@
       float specGain = mix(1.18, 0.16, rough) * max(uSpecStrength, 0.22) * (1.0 + puddleMask * 0.65);
 
       // Hemisphere ambient sky/ground bounce + floor-contact AO grounding walls & props
-      float hemi = N.y * 0.5 + 0.5;
-      float contactAO = mix(0.56, 1.0, smoothstep(0.0, 0.55, vWorldPos.y));
-      float wallAO = mix(contactAO, 1.0, abs(vNormal.y));
-      vec3 ambSky = uAmbient * 1.25;
-      vec3 ambGnd = uAmbient * vec3(0.45, 0.42, 0.48);
-      vec3 totalLight = baseColor * kD * mix(ambGnd, ambSky, hemi) * wallAO;
+      float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+      float contactAO = mix(0.50, 1.0, smoothstep(-0.08, 0.72, vWorldPos.y));
+      float wallAO = mix(contactAO, 1.0, smoothstep(0.15, 0.92, abs(vNormal.y)));
+      vec3 ambSky = uAmbient * vec3(1.34, 1.40, 1.52);
+      vec3 ambGnd = uAmbient * vec3(0.40, 0.39, 0.44);
+      vec3 hemiLight = mix(ambGnd, ambSky, hemi);
+      // A restrained cool bounce keeps dark corners readable without flattening contrast.
+      hemiLight += vec3(0.012, 0.018, 0.028) * (1.0 - hemi) * (1.0 - contactAO);
+      vec3 totalLight = baseColor * kD * hemiLight * wallAO;
       vec3 specAccum = vec3(0.0);
 
       // Real Instant/Polaroid Camera Flash burst illuminating the full 3D scene
@@ -167,8 +181,8 @@
         float rng = uLightRange[i];
         if (d < rng) {
           vec3 L = toL / max(d, 0.001);
-          float att = clamp(1.0 - d / rng, 0.0, 1.0);
-          att = att * att;
+          float falloff = clamp(1.0 - d / rng, 0.0, 1.0);
+          float att = falloff * falloff / (1.0 + d * d * 0.018);
           float diff = max(dot(N, L), 0.0);
           totalLight += baseColor * kD * uLightColor[i] * diff * att * 1.78 * wallAO;
           vec3 H = normalize(L + V);
