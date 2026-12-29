@@ -31,12 +31,32 @@ function robert(engine,enemy){
  Object.keys(enemy.parts).forEach(k=>{const v=enemy.parts[k];if(v&&typeof v==='object'&&'visible'in v)v.visible=false;});
  const x=enemy.pos.x,z=enemy.pos.z,all=[],steel={tex:'trainSteel',color:[.30,.36,.43],metallic:.88,roughness:.3,specPower:64,specStrength:.8},rust={tex:'rustPipe',color:[.48,.27,.19],metallic:.7,roughness:.62},glow={tex:'white',color:[1,.16,.07],emissive:[2.8,.18,.06],unlit:true};
  const a=(p,s,m,geo='box',r)=>{const q=part(engine,[x+p[0],p[1],z+p[2]],s,Object.assign({geo},m),r);all.push({m:q,p,r:r||[0,0,0]});};
- a([0,.92,0],[.54,.25,.42],steel,'cyl');a([0,1.42,0],[.68,.86,.48],steel);a([0,1.43,.255],[.48,.48,.07],rust);a([0,1.45,.30],[.20,.20,.055],glow,'sphere');
- a([0,1.94,0],[.40,.43,.38],steel,'sphere');a([0,1.82,.20],[.42,.10,.10],rust);a([-.12,1.98,.30],[.075,.06,.045],glow,'sphere');a([.12,1.98,.30],[.075,.06,.045],glow,'sphere');a([0,2.19,0],[.08,.22,.08],rust,'cyl');
- a([-.44,1.76,0],[.28,.32,.32],rust,'sphere');a([.44,1.76,0],[.28,.32,.32],steel,'sphere');a([-.48,1.36,0],[.17,.62,.18],steel,'cyl');a([.48,1.36,0],[.19,.66,.19],rust,'cyl');
- a([-.49,1,.04],[.16,.38,.16],rust,'cyl');a([.49,.98,.04],[.18,.42,.18],steel,'cyl');a([-.49,.76,.12],[.24,.18,.24],steel);a([.49,.72,.14],[.27,.18,.27],rust);
+ // Layered torso: ribbed chest, reinforced abdomen and warning plates.
+ a([0,.92,0],[.54,.25,.42],steel,'cyl');a([0,1.42,0],[.68,.86,.48],steel);
+ a([0,1.43,.255],[.48,.48,.07],rust);a([0,1.45,.30],[.20,.20,.055],glow,'sphere');
+ a([0,1.62,.292],[.53,.12,.075],steel);a([0,1.25,.292],[.49,.10,.075],steel);
+ a([-.22,1.43,.31],[.075,.32,.035],steel);a([.22,1.43,.31],[.075,.32,.035],steel);
+ a([-.34,1.18,.29],[.16,.12,.055],rust);a([.34,1.18,.29],[.16,.12,.055],rust);
+ a([0,1.08,.28],[.30,.12,.07],{tex:'white',color:[.78,.58,.16],emissive:[.12,.07,.01]});
+ // Head, sensor eyes and antenna.
+ a([0,1.94,0],[.40,.43,.38],steel,'sphere');a([0,1.82,.20],[.42,.10,.10],rust);
+ a([-.12,1.98,.30],[.075,.06,.045],glow,'sphere');a([.12,1.98,.30],[.075,.06,.045],glow,'sphere');
+ a([0,2.19,0],[.08,.22,.08],rust,'cyl');a([0,2.32,0],[.13,.045,.13],glow,'sphere');
+ // Shoulder housings, pistons and oversized forearms.
+ a([-.44,1.76,0],[.28,.32,.32],rust,'sphere');a([.44,1.76,0],[.28,.32,.32],steel,'sphere');
+ a([-.44,1.76,.18],[.25,.12,.08],steel);a([.44,1.76,.18],[.25,.12,.08],rust);
+ a([-.48,1.36,0],[.17,.62,.18],steel,'cyl');a([.48,1.36,0],[.19,.66,.19],rust,'cyl');
+ a([-.49,1,.04],[.16,.38,.16],rust,'cyl');a([.49,.98,.04],[.18,.42,.18],steel,'cyl');
+ a([-.49,.76,.12],[.24,.18,.24],steel);a([.49,.72,.14],[.27,.18,.27],rust);
  for(let i=0;i<3;i++){a([-.58+i*.09,.58,.23],[.045,.28,.045],steel,'cyl',[0,0,-.18]);a([.40+i*.09,.55,.28],[.05,.34,.05],rust,'cyl',[0,0,.20]);}
- a([-.19,.50,0],[.19,.62,.20],rust,'cyl');a([.19,.50,0],[.19,.62,.20],rust,'cyl');a([-.19,.14,.10],[.26,.14,.42],steel);a([.19,.14,.10],[.26,.14,.42],steel);
+ // Back-mounted power canisters and exposed side conduits.
+ a([-.28,1.48,-.29],[.16,.48,.18],rust,'cyl');a([.28,1.48,-.29],[.16,.48,.18],steel,'cyl');
+ a([-.28,1.74,-.29],[.19,.08,.20],steel);a([.28,1.74,-.29],[.19,.08,.20],rust);
+ a([-.37,1.30,-.20],[.055,.44,.055],rust,'cyl');a([.37,1.30,-.20],[.055,.44,.055],steel,'cyl');
+ // Heavy legs, knee guards and broad magnetic boots.
+ a([-.19,.50,0],[.19,.62,.20],rust,'cyl');a([.19,.50,0],[.19,.62,.20],rust,'cyl');
+ a([-.19,.35,.17],[.24,.20,.08],steel);a([.19,.35,.17],[.24,.20,.08],steel);
+ a([-.19,.14,.10],[.26,.14,.42],steel);a([.19,.14,.10],[.26,.14,.42],steel);
  const shadow=part(engine,[x,.02,z],[1.9,2,1],{geo:'plane',tex:'shadowBlob',rot:[-Math.PI/2,0,0],alpha:.86,unlit:true});
  all[1].m.update=(_,t)=>{const yaw=enemy.yaw||0,bob=Math.sin(t*5.2)*.035,cy=Math.cos(yaw),sy=Math.sin(yaw);for(const q of all){q.m.pos[0]=enemy.pos.x+q.p[0]*cy+q.p[2]*sy;q.m.pos[1]=q.p[1]+(q.p[1]>.8?bob:0);q.m.pos[2]=enemy.pos.z-q.p[0]*sy+q.p[2]*cy;q.m.rot[0]=q.r[0];q.m.rot[1]=yaw+q.r[1];q.m.rot[2]=q.r[2];}shadow.pos[0]=enemy.pos.x;shadow.pos[2]=enemy.pos.z;};
 }
