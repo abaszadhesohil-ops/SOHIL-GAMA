@@ -226,6 +226,15 @@
       vec3 fresCol = mix(mix(uFogColor, vec3(0.56, 0.76, 0.98), 0.45), baseColor, metal);
       col += fresCol * ndv4 * (1.0 - rough * 0.78) * (0.38 + puddleMask * 0.42);
 
+      // Low-cost environment reflection approximation (sky/ground probe).
+      // This is intentionally not screen-space ray marching, keeping the mobile shader bounded.
+      vec3 R = reflect(-V, N);
+      vec3 envSky = mix(vec3(0.025, 0.038, 0.060), vec3(0.20, 0.28, 0.39), smoothstep(-0.15, 0.82, R.y));
+      vec3 envGround = vec3(0.035, 0.030, 0.027) * (1.0 - smoothstep(-0.55, 0.12, R.y));
+      vec3 envSpec = mix(envGround, envSky, smoothstep(-0.35, 0.25, R.y));
+      float envWeight = (0.025 + metal * 0.14) * (1.0 - rough * 0.82);
+      col += mix(envSpec, baseColor * envSpec * 1.35, metal) * envWeight * (0.35 + ndv4);
+
       // Cinematic indirect rim and restrained cool bounce lift silhouettes without washing out blacks.
       float rim = pow(ndv, 3.2);
       vec3 cinematicRim = uFogColor * 1.22 + vec3(0.035, 0.060, 0.105);
@@ -427,18 +436,22 @@
       vec2 c = gl_PointCoord - 0.5;
       float d = length(c);
       if (d > 0.5) discard;
-      float a = (1.0 - d * 2.0) * uAlpha;
+      float softCore = 1.0 - smoothstep(0.08, 0.50, d);
+      float smokyEdge = 1.0 - smoothstep(0.18, 0.50, d);
+      float a = mix(softCore, smokyEdge * 0.72, 0.38) * uAlpha;
       gl_FragColor = vec4(uColor, a);
     }
   `;
 
   // Enhanced Graphics Presets pushing up to WebGL1 engine ceiling (MEDIUM stays balanced for 4 GB RAM)
   const QUALITY_PRESETS = {
-    LOW:       { dpr: 0.78, maxLights: 6, particles: 0.35, fogMult: 1.22, cullDist: 36, shadowSize: 256 },
-    MEDIUM:    { dpr: 1.1, maxLights: 10, particles: 0.75, fogMult: 1.02, cullDist: 52, shadowSize: 512 },
-    HIGH:      { dpr: 1.5, maxLights: 13, particles: 1.15, fogMult: 0.92, cullDist: 68, shadowSize: 768 },
-    ULTRA:     { dpr: 2.0, maxLights: 16, particles: 1.45, fogMult: 0.84, cullDist: 86, shadowSize: 1024 },
-    CINEMATIC: { dpr: 2.2, maxLights: 16, particles: 1.65, fogMult: 0.80, cullDist: 92, shadowSize: 1024 }
+    // Conservative GPU budgets: HIGH is intentionally capped for 4 GB Android devices.
+    LOW:       { dpr: 0.72, maxLights: 4, particles: 0.28, fogMult: 1.18, cullDist: 30, shadowSize: 256 },
+    MEDIUM:    { dpr: 0.92, maxLights: 8, particles: 0.58, fogMult: 1.02, cullDist: 46, shadowSize: 384 },
+    HIGH:      { dpr: 1.22, maxLights: 12, particles: 0.92, fogMult: 0.92, cullDist: 62, shadowSize: 640 },
+    // Backward compatibility for saves made with the previous preset names.
+    ULTRA:     { dpr: 1.22, maxLights: 12, particles: 0.92, fogMult: 0.92, cullDist: 62, shadowSize: 640 },
+    CINEMATIC: { dpr: 1.22, maxLights: 12, particles: 0.92, fogMult: 0.92, cullDist: 62, shadowSize: 640 }
   };
 
   class WebGLEngine {
@@ -446,6 +459,10 @@
       this.canvas = canvas;
       this.quality = QUALITY_PRESETS[quality] ? quality : 'MEDIUM';
       this.contextLost = false;
+      this._adaptiveScale = 1.0;
+      this._slowFrameTime = 0;
+      this._fastFrameTime = 0;
+      this._adaptiveCooldown = 0;
 
       const opts = { antialias: this.quality !== 'LOW', alpha: false, powerPreference: 'high-performance' };
       this.gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
@@ -611,6 +628,10 @@
       const tierChanged = q !== this.quality;
       const texTierChanged = tierChanged;
       this.quality = q;
+      this._adaptiveScale = 1.0;
+      this._slowFrameTime = 0;
+      this._fastFrameTime = 0;
+      this._adaptiveCooldown = 1.5;
       if (tierChanged && !this.contextLost) this._initShadowResources();
       if (texTierChanged && !this.contextLost) {
         if (global.Textures.disposeMaterialLibrary && this.matLib) {
@@ -656,7 +677,7 @@
       const preset = QUALITY_PRESETS[this.quality];
       const w = this.canvas.clientWidth || window.innerWidth;
       const h = this.canvas.clientHeight || window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, preset.dpr);
+      const dpr = Math.min(window.devicePixelRatio || 1, preset.dpr * this._adaptiveScale);
       this.canvas.width = Math.max(1, Math.floor(w * dpr));
       this.canvas.height = Math.max(1, Math.floor(h * dpr));
       this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -754,6 +775,20 @@
       const gl = this.gl;
       const preset = QUALITY_PRESETS[this.quality];
       const { Mat4 } = global.Math3D;
+
+      // Adaptive resolution reacts to sustained frame pressure, not isolated spikes.
+      // It changes only the drawing-buffer size; scene state and gameplay timing stay untouched.
+      if (dt > 0.022) { this._slowFrameTime += dt; this._fastFrameTime = Math.max(0, this._fastFrameTime - dt * 0.5); }
+      else if (dt < 0.015) { this._fastFrameTime += dt; this._slowFrameTime = Math.max(0, this._slowFrameTime - dt * 0.35); }
+      else { this._slowFrameTime = Math.max(0, this._slowFrameTime - dt * 0.25); this._fastFrameTime = Math.max(0, this._fastFrameTime - dt * 0.25); }
+      this._adaptiveCooldown = Math.max(0, this._adaptiveCooldown - dt);
+      if (this._adaptiveCooldown <= 0 && this._slowFrameTime > 2.2 && this._adaptiveScale > 0.72) {
+        this._adaptiveScale = Math.max(0.72, this._adaptiveScale - 0.10);
+        this._slowFrameTime = 0; this._fastFrameTime = 0; this._adaptiveCooldown = 3.0; this.resize();
+      } else if (this._adaptiveCooldown <= 0 && this._fastFrameTime > 8.0 && this._adaptiveScale < 1.0) {
+        this._adaptiveScale = Math.min(1.0, this._adaptiveScale + 0.06);
+        this._slowFrameTime = 0; this._fastFrameTime = 0; this._adaptiveCooldown = 5.0; this.resize();
+      }
 
       gl.clearColor(this.fogColor[0], this.fogColor[1], this.fogColor[2], 1.0);
 
@@ -915,11 +950,16 @@
           const maxScale = Math.max(m.scale[0], m.scale[1], m.scale[2]);
           if (maxScale < 6.0) {
             const dx = m.pos[0] - cam.x;
+            const dy = m.pos[1] - cam.y;
             const dz = m.pos[2] - cam.z;
             const d2 = dx * dx + dz * dz;
             if (d2 > cullDist2) continue;
-            // Cull small props cleanly behind the camera view frustum
-            if (d2 > 14.0 && (dx * cam.fx + dz * cam.fz) < -maxScale * 1.4) continue;
+            // Conservative camera-facing rejection and distance LOD for tiny props.
+            const forward = dx * cam.fx + dy * (cam.fy || 0) + dz * cam.fz;
+            const radius = maxScale * 0.9 + 0.35;
+            if (forward < -radius && d2 > 9.0) continue;
+            if (this.quality === 'LOW' && d2 > 18.0 && maxScale < 1.15) continue;
+            if (this.quality === 'MEDIUM' && d2 > 34.0 && maxScale < 0.72) continue;
           }
         }
         if (m.alpha < 0.99 || m.additive) { transparent.push(m); continue; }
@@ -947,8 +987,13 @@
         for (let i = 0; i < pt.count; i++) {
           const k = i * 3;
           pt.positions[k + 1] += pt.speeds[i] * dt;
-          pt.positions[k] += Math.sin(time * 0.7 + i) * 0.05 * dt;
-          if (pt.positions[k + 1] > b.maxY) pt.positions[k + 1] = b.minY;
+          pt.positions[k] += (Math.sin(time * 0.7 + i * 0.37) * 0.055 + Math.sin(time * 0.19 + i) * 0.018) * dt;
+          pt.positions[k + 2] += Math.cos(time * 0.43 + i * 0.61) * 0.022 * dt;
+          if (pt.positions[k + 1] > b.maxY) {
+            pt.positions[k + 1] = b.minY;
+            pt.positions[k] = b.minX + Math.random() * (b.maxX - b.minX);
+            pt.positions[k + 2] = b.minZ + Math.random() * (b.maxZ - b.minZ);
+          }
         }
         gl.useProgram(this.pProg);
         gl.enable(gl.BLEND);
