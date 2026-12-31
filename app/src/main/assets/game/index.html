@@ -274,12 +274,15 @@
       </div>
     </div>
 
-    <div class="hud-tools" dir="rtl">
-      <button class="tool-btn" id="btn-radio" title="رادیو (R)">رادیو: خاموش</button>
-      <button class="tool-btn" id="btn-decoy" title="پرتاب قوطی (G)">پرتاب (<span id="decoy-count">3</span>)</button>
-      <button class="tool-btn" id="btn-camera" title="دوربین فوری (V)">دوربین</button>
-      <button class="tool-btn hidden" id="btn-peek" title="دید زدن از در (Q)">دید زدن</button>
-    </div>
+    <details class="hud-tools" dir="rtl">
+      <summary class="tools-toggle" aria-label="ابزارهای بیشتر">ابزارها <span aria-hidden="true">＋</span></summary>
+      <div class="hud-tools-panel">
+        <button class="tool-btn" id="btn-radio" title="رادیو (R)">رادیو: خاموش</button>
+        <button class="tool-btn" id="btn-decoy" title="پرتاب قوطی (G)">پرتاب (<span id="decoy-count">3</span>)</button>
+        <button class="tool-btn" id="btn-camera" title="دوربین فوری (V)">دوربین</button>
+        <button class="tool-btn hidden" id="btn-peek" title="دید زدن از در (Q)">دید زدن</button>
+      </div>
+    </details>
 
     <div id="reticle"></div>
     <button id="prompt-btn" class="prompt-btn hidden" dir="rtl">
