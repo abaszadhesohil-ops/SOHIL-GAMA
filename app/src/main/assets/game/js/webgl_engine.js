@@ -410,12 +410,13 @@
   `;
 
   // Enhanced Graphics Presets pushing up to WebGL1 engine ceiling (MEDIUM stays balanced for 4 GB RAM)
+  // Conservative mobile-first budgets: pixel count dominates GPU cost on high-DPI phones.
   const QUALITY_PRESETS = {
-    LOW:       { dpr: 0.78, maxLights: 6,  particles: 0.35, fogMult: 1.22, cullDist: 36 },
-    MEDIUM:    { dpr: 1.1,  maxLights: 10, particles: 0.75, fogMult: 1.02, cullDist: 52 },
-    HIGH:      { dpr: 1.5,  maxLights: 13, particles: 1.15, fogMult: 0.92, cullDist: 68 },
-    ULTRA:     { dpr: 2.0,  maxLights: 16, particles: 1.45, fogMult: 0.84, cullDist: 86 },
-    CINEMATIC: { dpr: 2.2,  maxLights: 16, particles: 1.65, fogMult: 0.80, cullDist: 92 }
+    LOW:       { dpr: 0.65, maxLights: 5,  particles: 0.25, fogMult: 1.24, cullDist: 30 },
+    MEDIUM:    { dpr: 0.90, maxLights: 7,  particles: 0.50, fogMult: 1.08, cullDist: 42 },
+    HIGH:      { dpr: 1.15, maxLights: 9,  particles: 0.82, fogMult: 0.98, cullDist: 56 },
+    ULTRA:     { dpr: 1.35, maxLights: 11, particles: 1.00, fogMult: 0.90, cullDist: 68 },
+    CINEMATIC: { dpr: 1.50, maxLights: 12, particles: 1.10, fogMult: 0.86, cullDist: 74 }
   };
 
   class WebGLEngine {
@@ -424,7 +425,7 @@
       this.quality = QUALITY_PRESETS[quality] ? quality : 'MEDIUM';
       this.contextLost = false;
 
-      const opts = { antialias: this.quality !== 'LOW', alpha: false, powerPreference: 'high-performance' };
+      const opts = { antialias: false, alpha: false, powerPreference: 'high-performance' };
       this.gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
       if (!this.gl) throw new Error('WebGL is not supported on this device.');
 
