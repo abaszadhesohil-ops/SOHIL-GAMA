@@ -562,12 +562,12 @@
   function resizeMenuCanvas() {
     const cv = $('menu-particles');
     if (!cv) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.0);
     cv.width = Math.max(1, Math.floor(window.innerWidth * dpr));
     cv.height = Math.max(1, Math.floor(window.innerHeight * dpr));
     menuCanvasCtx = cv.getContext('2d');
     if (menuDust.length === 0) {
-      for (let i = 0; i < 36; i++) {
+      for (let i = 0; i < 14; i++) {
         menuDust.push({
           x: Math.random(),
           y: Math.random(),
