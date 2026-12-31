@@ -4,6 +4,7 @@
 
   const $ = (id) => document.getElementById(id);
 
+  let frameRequest = 0;
   let engine, sound, saveData;
   let mode = 'menu'; // menu | playing | paused | intro | endingA | endingB | fail
   let level = null;
@@ -219,6 +220,7 @@
     txt.textContent = '';
     let idx = 0;
     const stepMs = category === 'chase' ? 28 : 42;
+    if (monsterTypeTimer) clearInterval(monsterTypeTimer);
     monsterTypeTimer = setInterval(() => {
       idx++;
       txt.textContent = line.slice(0, idx);
@@ -562,12 +564,12 @@
   function resizeMenuCanvas() {
     const cv = $('menu-particles');
     if (!cv) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.0);
     cv.width = Math.max(1, Math.floor(window.innerWidth * dpr));
     cv.height = Math.max(1, Math.floor(window.innerHeight * dpr));
     menuCanvasCtx = cv.getContext('2d');
     if (menuDust.length === 0) {
-      for (let i = 0; i < 36; i++) {
+      for (let i = 0; i < 14; i++) {
         menuDust.push({
           x: Math.random(),
           y: Math.random(),
@@ -1895,6 +1897,7 @@
         if (sound && sound.suspend) sound.suspend();
       } else {
         lastTime = performance.now();
+        if (!frameRequest) frameRequest = requestAnimationFrame(frame);
         if (sound && sound.resume) sound.resume();
       }
     });
@@ -1927,7 +1930,8 @@
 
   /* Main Animation & Simulation Frame */
   function frame(now) {
-    requestAnimationFrame(frame);
+    if (document.hidden) { frameRequest = 0; return; }
+    frameRequest = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
     lastTime = now;
     elapsed += dt;
@@ -2379,7 +2383,7 @@
         if (beamBtn) beamBtn.textContent = flashLevel === 1 ? 'کم' : flashLevel === 2 ? 'متوسط' : 'قوی';
         openMenu();
         lastTime = performance.now();
-        requestAnimationFrame(frame);
+        if (!frameRequest) frameRequest = requestAnimationFrame(frame);
 
         setTimeout(() => {
           setLoading(true, 100, 'خوش آمدید');

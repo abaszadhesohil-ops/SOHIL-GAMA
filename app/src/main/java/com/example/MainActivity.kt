@@ -215,6 +215,19 @@ private fun GameHostScreen(
 
             webViewClient =
               object : WebViewClient() {
+                // Keep the privileged JavaScript bridge restricted to the bundled local game origin.
+                override fun shouldOverrideUrlLoading(
+                  view: WebView,
+                  request: WebResourceRequest,
+                ): Boolean {
+                  val uri = request.url
+                  val isTrustedLocalGame =
+                    uri.scheme == "https" &&
+                      uri.host == LOCAL_HOST &&
+                      uri.path?.startsWith("/game/") == true
+                  return !isTrustedLocalGame
+                }
+
                 override fun shouldInterceptRequest(
                   view: WebView,
                   request: WebResourceRequest,

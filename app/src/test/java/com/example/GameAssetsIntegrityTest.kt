@@ -228,6 +228,21 @@ class GameAssetsIntegrityTest {
   }
 
   @Test
+  fun hudIdsAreUniqueAndPrimaryControlsRemainAvailable() {
+    val html = File(gameDir(), "index.html").readText()
+    val ids = Regex("""\bid="([^"]+)"""").findAll(html).map { it.groupValues[1] }.toList()
+    val duplicates = ids.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+    assertTrue("Duplicate HTML ids: $duplicates", duplicates.isEmpty())
+
+    listOf(
+      "hud", "btn-pause", "btn-inv", "btn-flash", "btn-map", "btn-beam",
+      "btn-radio", "btn-decoy", "btn-camera", "btn-crouch", "btn-sprint", "btn-use"
+    ).forEach { id ->
+      assertTrue("Missing required HUD control: $id", ids.contains(id))
+    }
+  }
+
+  @Test
   fun scriptLoadOrderRespectsDependencies() {
     val html = File(gameDir(), "index.html").readText()
     val expectedOrder = listOf(

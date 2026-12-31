@@ -9,6 +9,7 @@ import org.json.JSONObject
  */
 class SaveRepository(private val saveFile: File) {
 
+  @Synchronized
   fun loadRaw(): String {
     if (!saveFile.exists() || !saveFile.isFile) return ""
     return runCatching {
@@ -18,6 +19,7 @@ class SaveRepository(private val saveFile: File) {
     }.getOrDefault("")
   }
 
+  @Synchronized
   fun saveRaw(json: String): Boolean {
     if (!isValidSaveJson(json)) return false
     return runCatching {
@@ -32,6 +34,7 @@ class SaveRepository(private val saveFile: File) {
     }.getOrDefault(false)
   }
 
+  @Synchronized
   fun clear(): Boolean {
     return runCatching {
       if (saveFile.exists()) saveFile.delete() else true
