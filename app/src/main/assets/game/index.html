@@ -251,17 +251,22 @@
   <!-- رابط کاربری حین بازی (HUD) -->
   <section id="hud" class="hud hidden" dir="ltr">
     <div class="hud-top">
-      <div class="hud-right">
+      <div class="hud-right" aria-label="کنترل‌های اصلی">
         <div id="hud-fps" class="fps-chip hidden">60 FPS</div>
-        <button class="hud-chip" id="btn-pause" title="توقف">توقف</button>
-        <button class="hud-chip" id="btn-map" title="نقشه و نوارها">نقشه</button>
-        <button class="hud-chip" id="btn-inv" title="موجودی">کیف</button>
-        <button class="hud-chip" id="btn-beam" title="قدرت نور">متوسط</button>
-        <button class="hud-chip" id="btn-flash" title="چراغ‌قوه">
+        <button class="hud-chip hud-icon-btn" id="btn-pause" title="توقف" aria-label="توقف">Ⅱ</button>
+        <button class="hud-chip hud-icon-btn" id="btn-inv" title="موجودی" aria-label="موجودی">▣</button>
+        <button class="hud-chip hud-flash-btn" id="btn-flash" title="چراغ‌قوه" aria-label="چراغ‌قوه">
           <span class="chip-icon">🔦</span>
           <span class="bat-bar"><i id="bat-fill"></i></span>
           <span id="bat-pct">100%</span>
         </button>
+        <details class="hud-quick-menu" dir="rtl">
+          <summary class="hud-chip hud-more-btn" aria-label="کنترل‌های بیشتر">•••</summary>
+          <div class="hud-quick-panel">
+            <button class="tool-btn" id="btn-map" title="نقشه و نوارها">نقشه</button>
+            <button class="tool-btn" id="btn-beam" title="قدرت نور">نور: متوسط</button>
+          </div>
+        </details>
       </div>
       <div class="hud-objective" dir="rtl">
         <div class="obj-kicker" id="hud-chapter">فصل ۱ // آخرین قطار</div>
@@ -274,12 +279,15 @@
       </div>
     </div>
 
-    <div class="hud-tools" dir="rtl">
-      <button class="tool-btn" id="btn-radio" title="رادیو (R)">رادیو: خاموش</button>
-      <button class="tool-btn" id="btn-decoy" title="پرتاب قوطی (G)">پرتاب (<span id="decoy-count">3</span>)</button>
-      <button class="tool-btn" id="btn-camera" title="دوربین فوری (V)">دوربین</button>
-      <button class="tool-btn hidden" id="btn-peek" title="دید زدن از در (Q)">دید زدن</button>
-    </div>
+    <details class="hud-tools" dir="rtl">
+      <summary class="tools-toggle" aria-label="ابزارهای بیشتر">ابزارها <span aria-hidden="true">＋</span></summary>
+      <div class="hud-tools-panel">
+        <button class="tool-btn" id="btn-radio" title="رادیو (R)">رادیو: خاموش</button>
+        <button class="tool-btn" id="btn-decoy" title="پرتاب قوطی (G)">پرتاب (<span id="decoy-count">3</span>)</button>
+        <button class="tool-btn" id="btn-camera" title="دوربین فوری (V)">دوربین</button>
+        <button class="tool-btn hidden" id="btn-peek" title="دید زدن از در (Q)">دید زدن</button>
+      </div>
+    </details>
 
     <div id="reticle"></div>
     <button id="prompt-btn" class="prompt-btn hidden" dir="rtl">

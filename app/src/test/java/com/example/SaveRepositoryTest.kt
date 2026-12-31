@@ -38,6 +38,29 @@ class SaveRepositoryTest {
   }
 
   @Test
+  fun invalidReplacementDoesNotOverwriteExistingProgress() {
+    val file = File(tempFolder.root, SaveRepository.SAVE_FILENAME)
+    val repo = SaveRepository(file)
+    val original = """{"version":1,"chapter":4,"battery":61}"""
+
+    assertTrue(repo.saveRaw(original))
+    assertFalse(repo.saveRaw("""{"chapter":99}"""))
+    assertEquals(original, repo.loadRaw())
+  }
+
+  @Test
+  fun validReplacementOverwritesPreviousProgress() {
+    val file = File(tempFolder.root, SaveRepository.SAVE_FILENAME)
+    val repo = SaveRepository(file)
+    val first = """{"version":1,"chapter":2}"""
+    val second = """{"version":1,"chapter":5}"""
+
+    assertTrue(repo.saveRaw(first))
+    assertTrue(repo.saveRaw(second))
+    assertEquals(second, repo.loadRaw())
+  }
+
+  @Test
   fun returnsEmptyWhenExistingFileIsCorrupted() {
     val file = File(tempFolder.root, SaveRepository.SAVE_FILENAME)
     file.writeText("CORRUPTED_BYTES")
