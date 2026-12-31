@@ -233,9 +233,9 @@
   function createMaterialLibrary(gl, quality) {
     const aniso = getAnisoExt(gl);
     const maxAniso = (quality === 'LOW') ? 1 : (quality === 'MEDIUM') ? 4 : 8;
-    const sz = (quality === 'LOW') ? 256 : (quality === 'MEDIUM') ? 512 : 1024;
-    const normSz = (quality === 'LOW') ? 0 : (quality === 'MEDIUM') ? 256 : 512;
-    const roughSz = (quality === 'LOW') ? 0 : (quality === 'MEDIUM') ? 128 : 256;
+    const sz = (quality === 'LOW') ? 256 : (quality === 'MEDIUM') ? 256 : 512;
+    const normSz = (quality === 'LOW' || quality === 'MEDIUM') ? 0 : 256;
+    const roughSz = (quality === 'LOW' || quality === 'MEDIUM') ? 0 : 128;
     const t = {};
     const normals = {};
     const roughness = {};
