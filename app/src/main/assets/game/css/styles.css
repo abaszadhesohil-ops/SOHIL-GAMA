@@ -1739,3 +1739,95 @@ button:disabled {
 .comfort-mode .msub-dot {
   animation: none;
 }
+
+
+/* Mobile HUD cleanup and low-cost compositing */
+.hud-top {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  gap: 8px;
+  align-items: flex-start;
+}
+.hud-objective {
+  width: min(46vw, 330px);
+  max-width: 330px;
+  padding: 6px 10px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.hud-right { gap: 4px; flex: 0 0 auto; }
+.hud-chip, .fps-chip {
+  min-height: 38px;
+  padding: 5px 8px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: 8px;
+}
+.hud-tools {
+  top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  left: max(10px, env(safe-area-inset-left));
+  max-width: none;
+  z-index: 16;
+}
+.tools-toggle {
+  list-style: none;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border: 1px solid rgba(110,165,225,.28);
+  border-radius: 8px;
+  color: var(--text-main);
+  background: rgba(8,14,24,.88);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tools-toggle::-webkit-details-marker { display: none; }
+.hud-tools[open] .tools-toggle { border-color: var(--accent-amber); }
+.hud-tools-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: min(270px, 70vw);
+  margin-top: 5px;
+  padding: 6px;
+  border: 1px solid rgba(110,165,225,.24);
+  border-radius: 9px;
+  background: rgba(5,10,17,.94);
+}
+.hud-tools-panel .tool-btn {
+  min-height: 32px;
+  padding: 4px 8px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.touch-actions {
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  gap: 7px;
+}
+.act-btn {
+  min-width: 58px;
+  height: 46px;
+  border-radius: 8px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.joy-zone { bottom: max(12px, env(safe-area-inset-bottom)); }
+@media (max-width: 680px) {
+  .hud-top { flex-direction: column-reverse; align-items: flex-start; }
+  .hud-objective { width: min(72vw, 330px); }
+  .hud-right { gap: 4px; }
+  .hud-chip { min-height: 34px; font-size: 10px; padding: 4px 7px; }
+  .hud-tools { top: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 56px); }
+  .touch-actions { right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); gap: 5px; }
+  .act-btn { min-width: 54px; height: 42px; font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-bg-img, .menu-bg-red-pulse, .menu-bg-lamp-pulse,
+  .loader-ring, .prompt-btn, .menu-item { animation: none !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
