@@ -1,20 +1,22 @@
 package com.example.data
 
+import android.util.AtomicFile
 import java.io.File
+import java.io.FileOutputStream
 import org.json.JSONObject
 
 /**
- * Atomic offline-first JSON persistence repository for THE LAST STATION.
- * Uses write-to-temp + rename to guarantee save integrity against crashes or power loss.
+ * Offline-first JSON persistence with crash-safe replacement.
+ * AtomicFile preserves the last complete save if a write is interrupted.
  */
 class SaveRepository(private val saveFile: File) {
 
+  private val atomicFile = AtomicFile(saveFile)
+
   @Synchronized
   fun loadRaw(): String {
-    if (!saveFile.exists() || !saveFile.isFile) return ""
     return runCatching {
-      val content = saveFile.readText(Charsets.UTF_8)
-      // Validate JSON structure before returning to WebGL engine
+      val content = atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
       if (isValidSaveJson(content)) content else ""
     }.getOrDefault("")
   }
@@ -22,22 +24,25 @@ class SaveRepository(private val saveFile: File) {
   @Synchronized
   fun saveRaw(json: String): Boolean {
     if (!isValidSaveJson(json)) return false
-    return runCatching {
+    var stream: FileOutputStream? = null
+    return try {
       saveFile.parentFile?.mkdirs()
-      val tmpFile = File(saveFile.parentFile, "${saveFile.name}.tmp")
-      tmpFile.writeText(json, Charsets.UTF_8)
-      if (!tmpFile.renameTo(saveFile)) {
-        saveFile.writeText(json, Charsets.UTF_8)
-        tmpFile.delete()
-      }
+      stream = atomicFile.startWrite()
+      stream.write(json.toByteArray(Charsets.UTF_8))
+      atomicFile.finishWrite(stream)
+      stream = null
       true
-    }.getOrDefault(false)
+    } catch (_: Exception) {
+      stream?.let { runCatching { atomicFile.failWrite(it) } }
+      false
+    }
   }
 
   @Synchronized
   fun clear(): Boolean {
     return runCatching {
-      if (saveFile.exists()) saveFile.delete() else true
+      atomicFile.delete()
+      true
     }.getOrDefault(false)
   }
 
