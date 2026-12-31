@@ -742,22 +742,30 @@
         if (this.meshes[i].update) this.meshes[i].update(this.meshes[i], time, dt);
       }
 
-      // Select nearest active lights using pooled array (zero GC churn)
+      // Keep only the nearest lights with a bounded insertion pass.
+      // This avoids sorting every nearby light on every frame when a chapter has many lights.
       const activeLights = this._lightPool;
       activeLights.length = 0;
+      const maxActiveLights = Math.min(preset.maxLights, MAX_LIGHTS);
       for (let i = 0; i < this.lights.length; i++) {
         const l = this.lights[i];
         if (!l.enabled) continue;
         const dx = l.pos[0] - cam.x, dy = l.pos[1] - cam.y, dz = l.pos[2] - cam.z;
         const d2 = dx * dx + dy * dy + dz * dz;
         const maxR = l.range + 16;
-        if (d2 < maxR * maxR) {
-          l._d2 = d2;
-          activeLights.push(l);
+        if (d2 >= maxR * maxR) continue;
+
+        l._d2 = d2;
+        let insertAt = activeLights.length;
+        if (insertAt === maxActiveLights && d2 >= activeLights[insertAt - 1]._d2) continue;
+        while (insertAt > 0 && activeLights[insertAt - 1]._d2 > d2) insertAt--;
+        if (activeLights.length < maxActiveLights) activeLights.push(l);
+        for (let j = activeLights.length - 1; j > insertAt; j--) {
+          activeLights[j] = activeLights[j - 1];
         }
+        activeLights[insertAt] = l;
       }
-      activeLights.sort((a, b) => a._d2 - b._d2);
-      const numLights = Math.min(activeLights.length, preset.maxLights, MAX_LIGHTS);
+      const numLights = activeLights.length;
 
       for (let i = 0; i < numLights; i++) {
         const l = activeLights[i];
